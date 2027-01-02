@@ -36,6 +36,7 @@ import com.openlit.litkoi.data.CasAutoAuth
 import com.openlit.litkoi.data.Store
 import com.openlit.litkoi.data.applyCampusSession
 import java.net.URI
+import java.util.UUID
 
 //可见 WebView 兜底：用户本人在学校统一身份认证页完成滑块/动态码，再依次访问各子系统换取会话。
 @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
@@ -56,7 +57,8 @@ class CardLoginActivity : ComponentActivity() {
         CampusService.CHAOXING,
     )
 
-    @Volatile private var trustedSchoolPage = false
+    private val bridgeToken = UUID.randomUUID().toString()
+    @Volatile private var trustedCasPage = false
     @Volatile private var ssoCredentials: SecretStore.Credentials? = null
     @Volatile private var pendingSsoCreds: SecretStore.Credentials? = null
     @Volatile private var credentialsLoaded = false
@@ -161,12 +163,12 @@ class CardLoginActivity : ComponentActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                trustedSchoolPage = SchoolWebHosts.isSchoolUrl(url)
+                trustedCasPage = SchoolWebHosts.isCasCredentialUrl(url)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
-                trustedSchoolPage = SchoolWebHosts.isSchoolUrl(url)
+                trustedCasPage = SchoolWebHosts.isCasCredentialUrl(url)
                 if (finished || !cookiesPrepared) return
                 val current = url ?: return
                 val host = runCatching { URI(current).host }.getOrNull()?.lowercase() ?: return
@@ -227,7 +229,12 @@ class CardLoginActivity : ComponentActivity() {
 
     private fun ioLoadCredentials() {
         Thread {
-            val loaded = runCatching { SecretStore(applicationContext).load(SecretStore.Scope.Sso) }.getOrNull()
+            val store = appStore()
+            val loaded = if (store.preference.rememberSsoPassword) {
+                runCatching { store.session.secrets.load(SecretStore.Scope.Sso) }.getOrNull()
+            } else {
+                null
+            }
             main.post {
                 ssoCredentials = loaded
                 credentialsLoaded = true
@@ -235,6 +242,9 @@ class CardLoginActivity : ComponentActivity() {
             }
         }.start()
     }
+
+    private fun appStore(): Store =
+        (application as? LitApplication)?.container?.store ?: Store(applicationContext)
 
     private fun snapshotBaseline() {
         baseline.clear()
@@ -342,13 +352,11 @@ class CardLoginActivity : ComponentActivity() {
             statusText?.text = "未取得完整的校园服务会话"
             return
         }
-        val store = (application as? LitApplication)?.container?.store ?: Store(applicationContext)
+        val store = appStore()
         runCatching {
             store.applyCampusSession(session, manual = true)
             CasAutoAuth.clearAutoBlockState(store, clearOkGap = true)
-            pendingSsoCreds?.let { creds ->
-                store.session.secrets.remember(SecretStore.Scope.Sso, creds.account, creds.password)
-            }
+            WebSsoConsent.apply(store, pendingSsoCreds)
         }.onFailure { e ->
             statusText?.text = e.message ?: "保存登录状态失败"
             return
@@ -375,7 +383,7 @@ class CardLoginActivity : ComponentActivity() {
         if (lastInjectedUrl == url) return
         lastInjectedUrl = url
         view.evaluateJavascript(
-            casFillScript(ssoCredentials, "LitkoiCardBridge.saveSso(u.value, p.value)"),
+            casFillScript(ssoCredentials, "LitkoiCardBridge.saveSso", bridgeToken),
             null,
         )
     }
@@ -394,8 +402,8 @@ class CardLoginActivity : ComponentActivity() {
 
     private inner class CasBridge {
         @JavascriptInterface
-        fun saveSso(account: String, password: String) {
-            if (!trustedSchoolPage) return
+        fun saveSso(token: String, account: String, password: String) {
+            if (token != bridgeToken || !trustedCasPage) return
             val user = account.trim()
             if (user.isEmpty() || password.isEmpty()) return
             val creds = SecretStore.Credentials(user, password)

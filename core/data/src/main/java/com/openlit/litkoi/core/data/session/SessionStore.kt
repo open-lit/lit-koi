@@ -4,13 +4,18 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.openlit.litkoi.core.data.campus.XsfwService
+import com.openlit.litkoi.core.data.jw.AuthLog
 import com.openlit.litkoi.core.data.security.SecretStore
 import com.openlit.litkoi.core.data.security.SyncSecret
 import java.io.IOException
 
 //cookie 的加密 cookie 用 SyncSecret（Android Keystore 里一把不可导出的 AES-256，AES/GCM）加密后落盘。
 //旧版是明文存 SharedPreferences，所以这里带一次迁移：第一次读到明文时加密写回、删掉原文。
-class SessionStore(context: Context) {
+class SessionStore(
+    context: Context,
+    private val encrypt: (String) -> String = SyncSecret::encrypt,
+    private val decrypt: (String) -> String = SyncSecret::decrypt,
+) {
 
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -168,7 +173,7 @@ class SessionStore(context: Context) {
         val encrypted = prefs.getString(key + SUFFIX, null)
         if (!encrypted.isNullOrEmpty()) {
             cache[key]?.takeIf { it.encrypted == encrypted }?.let { return@synchronized it.plain }
-            val plain = SyncSecret.decrypt(encrypted)
+            val plain = decrypt(encrypted)
             if (plain.isNotEmpty()) {
                 cache[key] = CachedSecret(encrypted, plain)
                 return@synchronized plain
@@ -180,10 +185,12 @@ class SessionStore(context: Context) {
         val legacy = prefs.getString(key, null)
         if (legacy.isNullOrEmpty()) return@synchronized ""
         if (prefs.contains(key)) {
-            val blob = SyncSecret.encrypt(legacy)
+            val blob = encrypt(legacy)
             if (blob.isNotEmpty()) {
                 commit { remove(key); putString(key + SUFFIX, blob) }
                 cache[key] = CachedSecret(blob, legacy)
+            } else {
+                AuthLog.record("SessionStore", "迁移 $key 失败：加密不可用")
             }
         }
         legacy
@@ -195,12 +202,15 @@ class SessionStore(context: Context) {
         extra: SharedPreferences.Editor.() -> Unit = {},
     ) = synchronized(secretLock) {
         cache.remove(key)
-        val blob = if (value.isEmpty()) "" else SyncSecret.encrypt(value)
+        val blob = if (value.isEmpty()) "" else encrypt(value)
+        if (value.isNotEmpty() && blob.isEmpty()) {
+            AuthLog.record("SessionStore", "保存 $key 失败：加密不可用")
+            return@synchronized
+        }
         commit {
             remove(key)
             remove(key + SUFFIX)
             if (blob.isNotEmpty()) putString(key + SUFFIX, blob)
-            else if (value.isNotEmpty()) putString(key, value)
             extra()
         }
         if (blob.isNotEmpty()) cache[key] = CachedSecret(blob, value)

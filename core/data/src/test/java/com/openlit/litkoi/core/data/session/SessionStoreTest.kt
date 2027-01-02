@@ -20,6 +20,12 @@ class SessionStoreTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val prefs by lazy { context.getSharedPreferences("litkb", Context.MODE_PRIVATE) }
 
+    private fun cipherStore(): SessionStore = SessionStore(
+        context,
+        encrypt = { "enc:$it" },
+        decrypt = { it.removePrefix("enc:") },
+    )
+
     @Before
     fun clear() {
         prefs.edit().clear().commit()
@@ -75,7 +81,7 @@ class SessionStoreTest {
 
     @Test
     fun `startEduSession 与 expireEduSession 保持 eduEverLoggedIn 且 clearCookie 清除`() {
-        val store = SessionStore(context)
+        val store = cipherStore()
         assertFalse(store.eduEverLoggedIn)
         assertFalse(store.eduExpected)
 
@@ -126,13 +132,27 @@ class SessionStoreTest {
 
     @Test
     fun `探针实例更新或清除 cookie 后前台旧实例立即读到`() {
-        val foreground = SessionStore(context)
-        val background = SessionStore(context)
+        val foreground = cipherStore()
+        val background = cipherStore()
         foreground.cookie = "JSESSIONID=first"
         assertEquals("JSESSIONID=first", foreground.cookie)
         background.cookie = "JSESSIONID=renewed"
         assertEquals("JSESSIONID=renewed", foreground.cookie)
         background.clearCookie()
         assertEquals("", foreground.cookie)
+    }
+
+    @Test
+    fun `加密失败时宁可不存也不写明文`() {
+        val store = SessionStore(context, encrypt = { "" }, decrypt = { "" })
+        store.cookie = "JSESSIONID=secret"
+        assertFalse("不能把明文 cookie 写到旧键", prefs.contains("cookie"))
+        assertFalse("没有密文也不应写加密键", prefs.contains("cookie.enc"))
+        assertEquals("", store.cookie)
+
+        store.startEduSession("JSESSIONID=edu")
+        assertFalse(store.loggedIn)
+        assertFalse(store.eduEverLoggedIn)
+        assertFalse(prefs.contains("cookie"))
     }
 }

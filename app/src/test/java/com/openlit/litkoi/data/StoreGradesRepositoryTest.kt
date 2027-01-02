@@ -1,5 +1,7 @@
 package com.openlit.litkoi.data
 
+import com.openlit.litkoi.testStore
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.openlit.litkoi.core.model.GradeItem
@@ -24,7 +26,7 @@ import org.robolectric.annotation.Config
 class StoreGradesRepositoryTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
-    private val store by lazy { Store(context) }
+    private val store by lazy { testStore(context) }
 
     @Before
     fun clear() {

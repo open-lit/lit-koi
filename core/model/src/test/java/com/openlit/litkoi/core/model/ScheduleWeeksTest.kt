@@ -85,6 +85,15 @@ class ScheduleWeeksTest {
     }
 
     @Test
+    fun `异常周号钳到 60 以内不会展开巨大列表`() {
+        val corrupt = weekOf(1, withLesson = true).copy(no = 1_000_000)
+        val padded = ScheduleWeeks.pad(listOf(weekOf(1, withLesson = true), corrupt))
+        assertEquals(ScheduleWeeks.MAX_WEEK, padded.size)
+        assertEquals(ScheduleWeeks.MAX_WEEK, padded.last().no)
+        assertEquals(60, padded.last().no)
+    }
+
+    @Test
     fun `日期全都非法时原样返回不崩溃`() {
         val dirty = listOf(
             Week(no = 2, monday = "不是日期", sunday = "", days = emptyList(), lessons = emptyList()),

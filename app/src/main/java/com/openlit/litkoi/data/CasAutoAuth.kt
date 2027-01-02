@@ -10,6 +10,7 @@ import com.openlit.litkoi.core.data.security.SecretStore
 import com.openlit.litkoi.notify.KeepAliveScheduler
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,6 +61,7 @@ internal object CasAutoAuth {
         now: Long = System.currentTimeMillis(),
         bypassCooldown: Boolean = false,
     ): Boolean {
+        if (!store.preference.rememberSsoPassword) return false
         if (!store.session.secrets.has(SecretStore.Scope.Sso)) return false
         if (store.preference.ssoAutoBlockedReason.isNotBlank()) return false
         val lastFail = store.preference.ssoAutoLastFailAt
@@ -106,7 +108,28 @@ internal object CasAutoAuth {
         timeoutMs: Long = DEFAULT_TIMEOUT_MS,
         bypassCooldown: Boolean = false,
         force: Boolean = false,
+    ): Result = tryAutoLoginIfEnabled(
+        context = context,
+        store = store,
+        timeoutMs = timeoutMs,
+        bypassCooldown = bypassCooldown,
+        force = force,
+        loginFn = { ctx, account, password, timeout ->
+            login(ctx, account, password, timeout)
+        },
+        loadCredentials = { store.session.secrets.load(SecretStore.Scope.Sso) },
+    )
+
+    internal suspend fun tryAutoLoginIfEnabled(
+        context: Context,
+        store: Store,
+        timeoutMs: Long,
+        bypassCooldown: Boolean,
+        force: Boolean,
+        loginFn: suspend (Context, String, String, Long) -> Result,
+        loadCredentials: suspend () -> SecretStore.Credentials?,
     ): Result {
+        if (!store.preference.rememberSsoPassword) return Result.Skipped("no-consent")
         if (!force && !store.session.secrets.has(SecretStore.Scope.Sso)) return Result.Skipped("no-creds")
         val okAtBeforeLock = store.preference.ssoAutoLastOkAt
         val cardCookieBeforeLock = store.session.cardCookie
@@ -179,13 +202,13 @@ internal object CasAutoAuth {
                 return@withLock Result.Skipped("recent-ok", transient = true)
             }
 
-            val creds = store.session.secrets.load(SecretStore.Scope.Sso) ?: return@withLock Result.Skipped("no-creds")
+            val creds = loadCredentials() ?: return@withLock Result.Skipped("no-creds")
             AuthLog.record(
                 "CasAuto",
                 "start timeoutMs=$timeoutMs force=$force failuresToday=${currentFailures(store, today)}",
             )
             store.preference.ssoAutoTotalAttempts += 1
-            val res = login(context.applicationContext, creds.account, creds.password, timeoutMs)
+            val res = loginFn(context.applicationContext, creds.account, creds.password, timeoutMs)
             when (res) {
                 is Result.Success -> {
                     store.preference.ssoAutoSuccessCount = store.preference.ssoAutoSuccessCount + 1
@@ -202,25 +225,28 @@ internal object CasAutoAuth {
                             "tgc=${CasSso.hasTgc(CasSso.readIdsCookie())}",
                     )
                     runCatching { KeepAliveScheduler.sync(context.applicationContext, store) }
+                    res
                 }
                 is Result.DynamicCodeRequired -> {
                     recordFailure(store, today)
                     store.preference.ssoAutoBlockedReason = BLOCKED_DYNAMIC_CODE
                     AuthLog.record("CasAuto", "stopped reason=dynamic_code")
+                    Result.DynamicCodeRequired(blockedMessage(BLOCKED_DYNAMIC_CODE))
                 }
                 is Result.BadCredentials -> {
                     recordFailure(store, today)
                     store.preference.ssoAutoBlockedReason = BLOCKED_BAD_CREDENTIALS
                     AuthLog.record("CasAuto", "stopped reason=bad_credentials msg=${res.message}")
+                    res
                 }
                 is Result.Failed -> {
                     recordFailure(store, today)
                     store.preference.ssoAutoLastFailAt = System.currentTimeMillis()
                     AuthLog.record("CasAuto", "failed msg=${res.message}")
+                    res
                 }
-                is Result.Skipped -> Unit
+                is Result.Skipped -> res
             }
-            res
         }
     }
 
@@ -233,6 +259,18 @@ internal object CasAutoAuth {
         store.preference.ssoAutoFailCount = store.preference.ssoAutoFailCount + 1
     }
 
+    internal fun isAutoLoginTerminal(state: CasLoginState): Boolean =
+        state is CasLoginState.Success ||
+            state is CasLoginState.Failed ||
+            state is CasLoginState.DynamicCodeRequired
+
+    internal suspend fun waitForAutoLoginResult(
+        states: Flow<CasLoginState>,
+        timeoutMs: Long,
+    ): CasLoginState? = withTimeoutOrNull(timeoutMs) {
+        states.first { isAutoLoginTerminal(it) }
+    }
+
     suspend fun login(
         context: Context,
         account: String,
@@ -242,9 +280,7 @@ internal object CasAutoAuth {
         withContext(Dispatchers.Main.immediate) {
             val controller = CasLoginController(context.applicationContext)
             controller.submitCredentials(account, password)
-            val state = withTimeoutOrNull(timeoutMs) {
-                controller.state.first { it is CasLoginState.Success || it is CasLoginState.Failed }
-            }
+            val state = waitForAutoLoginResult(controller.state, timeoutMs)
             val resolved = state ?: CasLoginState.Failed(
                 "统一身份自动重登超时",
                 kind = LoginFailureKind.TIMEOUT,

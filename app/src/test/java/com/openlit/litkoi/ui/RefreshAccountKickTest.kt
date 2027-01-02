@@ -1,5 +1,7 @@
 package com.openlit.litkoi.ui
 
+import com.openlit.litkoi.testStore
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.openlit.litkoi.data.AppContainer
@@ -31,7 +33,7 @@ import org.robolectric.annotation.Config
 class RefreshAccountKickTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
-    private val store by lazy { Store(context) }
+    private val store by lazy { testStore(context) }
 
     @Before
     fun clear() {

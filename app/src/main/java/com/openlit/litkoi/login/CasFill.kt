@@ -6,13 +6,16 @@ import org.json.JSONObject
 //教务登录、校园卡绑定、查寝三个页面注入的是同一段逻辑，只有保存回调的 JS 接口名不同（LitkoiBridge / LitkoiCardBridge / LitkoiCheckinBridge），所以把脚本抽在这里，回调用 saveCall 传进去。
 internal fun casFillScript(
     creds: SecretStore.Credentials?,
-    saveCall: String,
+    saveMethod: String,
+    token: String,
 ): String {
     val account = JSONObject.quote(creds?.account ?: "")
     val password = JSONObject.quote(creds?.password ?: "")
+    val tokenJson = JSONObject.quote(token)
     val hasCreds = creds != null
     return """
         (function(){
+          if(window.top!==window.self) return;
           if(location.protocol!=='https:' || location.hostname!=='ids.lit.edu.cn' || location.port) return;
           var lastSaved='';
           var save=function(){
@@ -23,7 +26,7 @@ internal fun casFillScript(
             var key=uv+'\u0000'+pv;
             if(key===lastSaved) return;
             lastSaved=key;
-            $saveCall;
+            $saveMethod(($tokenJson), uv, pv);
           };
           if(!document.__litkoiSsoDocBound){
             document.__litkoiSsoDocBound=true;

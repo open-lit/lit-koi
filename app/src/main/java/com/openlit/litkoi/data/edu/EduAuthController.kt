@@ -53,7 +53,8 @@ class EduAuthController internal constructor(
 
         fun read(store: Store): AutoLoginUiState {
             val hasCreds = store.session.eduExpected &&
-                (store.session.secrets.has(SecretStore.Scope.Sso) || CasSso.hasTgc(CasSso.readIdsCookie()))
+                ((store.preference.rememberSsoPassword && store.session.secrets.has(SecretStore.Scope.Sso)) ||
+                    CasSso.hasTgc(CasSso.readIdsCookie()))
             return AutoLoginUiState(
                 enabled = hasCreds,
                 blockedReason = store.preference.ssoAutoBlockedReason,
@@ -153,7 +154,7 @@ class EduAuthController internal constructor(
 
     private suspend fun renewSession(gen: Int): RenewOutcome {
         if (!gate.isCurrent(gen) || !store.session.eduExpected ||
-            !(hasCasTgc() || store.session.secrets.has(SecretStore.Scope.Sso))
+            !(hasCasTgc() || (store.preference.rememberSsoPassword && store.session.secrets.has(SecretStore.Scope.Sso)))
         ) {
             return RenewOutcome.Failure("教务自动登录失败")
         }

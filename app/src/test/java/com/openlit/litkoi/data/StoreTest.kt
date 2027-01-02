@@ -1,5 +1,7 @@
 package com.openlit.litkoi.data
 
+import com.openlit.litkoi.testStore
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.openlit.litkoi.core.model.Exam
@@ -31,7 +33,7 @@ class StoreTest {
             .putString("dataAt", "1794313598108")
             .commit()
 
-        val store = Store(context)
+        val store = testStore(context)
         //走 readSnapshot 而不是直接读私有字段：这就是崩溃现场那条调用链
         assertNull(store.readSnapshot())
         assertEquals(0L, store.dataAt)
@@ -41,7 +43,7 @@ class StoreTest {
     fun `缺失的偏好一律回落缺省值`() {
         prefs.edit().clear().commit()
 
-        val store = Store(context)
+        val store = testStore(context)
         assertEquals("", store.session.cookie)
         assertEquals("", store.preference.overviewOrder)
         assertEquals(0L, store.dataAt)
@@ -53,27 +55,27 @@ class StoreTest {
     @Test
     fun `动态取色默认开且关掉后退登仍保留`() {
         prefs.edit().clear().commit()
-        val store = Store(context)
+        val store = testStore(context)
         assertTrue(store.preference.dynamicColor)
 
         store.preference.dynamicColor = false
-        assertTrue(!Store(context).preference.dynamicColor)
+        assertTrue(!testStore(context).preference.dynamicColor)
 
         store.clearAll()
-        assertTrue(!Store(context).preference.dynamicColor)
+        assertTrue(!testStore(context).preference.dynamicColor)
     }
 
     @Test
     fun `概览排布原样存取且退登后仍保留`() {
         prefs.edit().clear().commit()
-        val store = Store(context)
+        val store = testStore(context)
         assertEquals("", store.preference.overviewOrder)
 
         store.preference.overviewOrder = "Semester,Timeline,Exams,Card,ThisWeek,Power"
         store.preference.overviewHidden = "Card"
         store.clearAll()
 
-        val fresh = Store(context)
+        val fresh = testStore(context)
         assertEquals("Semester,Timeline,Exams,Card,ThisWeek,Power", fresh.preference.overviewOrder)
         assertEquals("Card", fresh.preference.overviewHidden)
     }
@@ -81,12 +83,12 @@ class StoreTest {
     @Test
     fun `正常写入的类型可以原样读回`() {
         prefs.edit().clear().commit()
-        val store = Store(context)
+        val store = testStore(context)
         store.session.cookie = "JSESSIONID=ABC"
         store.preference.overviewOrder = "Semester,Timeline"
         store.dataAt = 1794313598108L
 
-        val reopened = Store(context)
+        val reopened = testStore(context)
         assertEquals("JSESSIONID=ABC", reopened.session.cookie)
         assertTrue(reopened.session.loggedIn)
         assertEquals("Semester,Timeline", reopened.preference.overviewOrder)
@@ -96,7 +98,7 @@ class StoreTest {
     @Test
     fun `快照写入失败不推进刷新时间或缓存版本`() {
         prefs.edit().clear().commit()
-        val store = Store(context)
+        val store = testStore(context)
         store.clearData()
         val blockedTarget = File(context.filesDir, "snapshot.json")
         assertTrue(blockedTarget.mkdir())
@@ -113,7 +115,7 @@ class StoreTest {
     @Test
     fun `手动考试存文件后能读回且刷新不清除`() {
         prefs.edit().clear().commit()
-        val store = Store(context)
+        val store = testStore(context)
         store.writeManualExams(emptyList())
 
         store.writeManualExams(
@@ -130,24 +132,24 @@ class StoreTest {
             ),
         )
 
-        val read = Store(context).readManualExams()
+        val read = testStore(context).readManualExams()
         assertEquals(1, read.size)
         assertEquals("数据结构", read.single().course)
         assertTrue("读回时必须仍标记为手动", read.single().manual)
 
         //刷新流程会清快照缓存，手敲的记录不能在这一步被带走
         store.clearData()
-        assertEquals(1, Store(context).readManualExams().size)
+        assertEquals(1, testStore(context).readManualExams().size)
 
         store.clearAll()
-        assertTrue(Store(context).readManualExams().isEmpty())
+        assertTrue(testStore(context).readManualExams().isEmpty())
     }
 
     @Test
     fun `手动考试文件损坏时按空处理`() {
         val file = java.io.File(context.filesDir, "manual-exams.json")
         file.writeText("{ 这不是 JSON 数组")
-        assertTrue(Store(context).readManualExams().isEmpty())
+        assertTrue(testStore(context).readManualExams().isEmpty())
         file.delete()
     }
 
@@ -155,7 +157,7 @@ class StoreTest {
     @Test
     fun `校园卡凭证与教务cookie分开存`() {
         prefs.edit().clear().commit()
-        val store = Store(context)
+        val store = testStore(context)
         store.session.cookie = "JSESSIONID=JW"
         store.session.cardCookie = "JSESSIONID=CARD"
         store.cardBalance = "10.62"
@@ -166,14 +168,14 @@ class StoreTest {
         store.cardAt = 1794313598108L
 
         store.session.clearCookie()
-        val afterJw = Store(context)
+        val afterJw = testStore(context)
         assertEquals(0, afterJw.session.cookie.length)
         assertTrue(afterJw.session.cardBound)
         assertEquals("10.62", afterJw.cardBalance)
 
         afterJw.session.cookie = "JSESSIONID=JW"
         afterJw.clearCard()
-        val afterCard = Store(context)
+        val afterCard = testStore(context)
         assertEquals("JSESSIONID=JW", afterCard.session.cookie)
         assertTrue(!afterCard.session.cardBound)
         assertEquals("", afterCard.cardBalance)
@@ -183,13 +185,13 @@ class StoreTest {
     @Test
     fun `退出登录连校园卡一起清`() {
         prefs.edit().clear().commit()
-        val store = Store(context)
+        val store = testStore(context)
         store.session.cookie = "JSESSIONID=JW"
         store.session.cardCookie = "JSESSIONID=CARD"
         store.cardBalance = "10.62"
 
         store.clearAll()
-        val reopened = Store(context)
+        val reopened = testStore(context)
         assertTrue(!reopened.session.cardBound)
         assertEquals("", reopened.cardBalance)
         assertEquals("", reopened.session.cookie)
@@ -201,13 +203,13 @@ class StoreTest {
         val dailyFile = java.io.File(context.filesDir, "power-daily.json")
         dailyFile.writeText("""[{"date":"2026-11-26","kwh":4.22},{"date":"2026-11-01","kwh":3.88}]""")
 
-        val store = Store(context)
+        val store = testStore(context)
         val firstRead = store.readPowerDaily()
         assertEquals(2, firstRead.size)
         assertEquals("2026-11-25", firstRead[0].date)
         assertEquals("2026-10-31", firstRead[1].date)
 
-        val secondRead = Store(context).readPowerDaily()
+        val secondRead = testStore(context).readPowerDaily()
         assertEquals("2026-11-25", secondRead[0].date)
         assertEquals("2026-10-31", secondRead[1].date)
         dailyFile.delete()

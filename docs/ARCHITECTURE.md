@@ -43,7 +43,7 @@
 | 网络 | OkHttp 5.5（唯一出口 `LitHttp`） | 任意方法名（WebDAV 的 MKCOL/PROPFIND）、连接池、透明 gzip、协程取消 |
 | 序列化 | kotlinx-serialization（快照 / 同步包 / 教务 JSON 校验） | 编译期生成，无反射；`org.json` 只留在「结构不稳定的爬虫字段」上 |
 | 并发 | kotlinx-coroutines（`Semaphore` 限流 + `async` 并发） | 刷新是 N 个独立请求，串行纯属浪费 |
-| 安全 | Android Keystore AES-256/GCM | cookie 与密码不落明文；Keystore 不可用时降级明文而不是丢弃会话 |
+| 安全 | Android Keystore AES-256/GCM | cookie 与密码不落明文；Keystore 不可用时宁可不存并记日志，不降级明文 |
 | 滑块验证 | 本地 `CasSliderSolver` + 离屏 WebView | 不引 ONNX；统一认证登录时识别 TianAiCaptcha 滑块 |
 | 测试 | JUnit4 + Robolectric 4.18 + MockWebServer 3 | 纯 JVM 跑，不依赖真机；网络层用 MockWebServer 断言方法名与响应体 |
 

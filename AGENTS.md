@@ -113,8 +113,8 @@ GitHub Release 入口只有 GitHub Actions：推 `v*` tag 触发 `.github/workfl
 CNB Release 在同一个 workflow 的 `同步 CNB Release` 步骤自动同步：
 - 仓库 Secret `CNB_TOKEN`：CNB 访问令牌（需要 `repo-code:rw` 与 `repo-release:rw`）
 - 仓库 Variable `CNB_REPO`：目标 CNB 仓库，格式 `owner/repo`（当前 `open-lit-org/lit-koi`）
-- 未配置时会发 warning 并跳过，不影响 GitHub Release
-- 同步失败不影响已发布的 GitHub Release，可在本地补传：
+- 未配置 `CNB_TOKEN` / `CNB_REPO` 或同步失败时流水线会变红，不再静默跳过
+- GitHub Release 发布在 CNB 同步之前；CNB 失败时 GitHub Release 可能已经发出，修复后可本地补传：
 
 ```bash
 # 本地构建并签名 release APK（签名变量见 DEVICE-SETUP.md）

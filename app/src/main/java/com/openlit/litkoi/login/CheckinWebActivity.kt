@@ -32,6 +32,7 @@ import com.openlit.litkoi.core.data.security.SecretStore
 import com.openlit.litkoi.data.DeviceLocation
 import com.openlit.litkoi.data.Store
 import java.net.URI
+import java.util.UUID
 import java.util.concurrent.Executors
 
 //对 xsfw.sec.lit.edu.cn 自动放行 onGeolocationPermissionsShowPrompt，避免「不在签到范围内」因弹窗未点引起
@@ -50,7 +51,8 @@ class CheckinWebActivity : ComponentActivity() {
     private var web: WebView? = null
     private var updatedCookie = false
     private var queuedCookie: String? = null
-    @Volatile private var trustedSchoolPage = false
+    private val bridgeToken = UUID.randomUUID().toString()
+    @Volatile private var trustedCasPage = false
     @Volatile private var ssoCredentials: SecretStore.Credentials? = null
     @Volatile private var pendingSsoCreds: SecretStore.Credentials? = null
     @Volatile private var credentialsLoaded = false
@@ -187,12 +189,12 @@ class CheckinWebActivity : ComponentActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                trustedSchoolPage = SchoolWebHosts.isSchoolUrl(url)
+                trustedCasPage = SchoolWebHosts.isCasCredentialUrl(url)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 super.onPageFinished(view, url)
-                trustedSchoolPage = SchoolWebHosts.isSchoolUrl(url)
+                trustedCasPage = SchoolWebHosts.isCasCredentialUrl(url)
                 val host = runCatching { URI.create(url ?: "").host }.getOrNull()
                 AuthLog.record(logTag, "pageFinished url=${AuthLog.sanitizeUrl(url)}")
                 if (host.equals(CardApi.CAS_HOST, ignoreCase = true)) {
@@ -237,7 +239,12 @@ class CheckinWebActivity : ComponentActivity() {
         webView.loadUrl(pageUrl)
 
         io.execute {
-            val loaded = runCatching { SecretStore(applicationContext).load(SecretStore.Scope.Sso) }.getOrNull()
+            val container = (application as com.openlit.litkoi.LitApplication).container
+            val loaded = if (container.store.preference.rememberSsoPassword) {
+                runCatching { container.store.session.secrets.load(SecretStore.Scope.Sso) }.getOrNull()
+            } else {
+                null
+            }
             runOnUiThread {
                 ssoCredentials = loaded
                 credentialsLoaded = true
@@ -277,7 +284,7 @@ class CheckinWebActivity : ComponentActivity() {
         if (lastInjectedUrl == url) return
         lastInjectedUrl = url
         view.evaluateJavascript(
-            casFillScript(ssoCredentials, "LitkoiCheckinBridge.saveSso(u.value, p.value)"),
+            casFillScript(ssoCredentials, "LitkoiCheckinBridge.saveSso", bridgeToken),
             null,
         )
     }
@@ -290,8 +297,8 @@ class CheckinWebActivity : ComponentActivity() {
         io.execute {
             val container = (application as com.openlit.litkoi.LitApplication).container
             runCatching {
-                if (creds != null) {
-                    kotlinx.coroutines.runBlocking { container.sso.saveCredentials(creds) }
+                WebSsoConsent.apply(container.store, creds) { pending ->
+                    kotlinx.coroutines.runBlocking { container.sso.saveCredentials(pending) }
                 }
                 if (attendanceMode) {
                     container.store.session.attendanceCookie = cookie
@@ -307,8 +314,8 @@ class CheckinWebActivity : ComponentActivity() {
 
     private inner class CasBridge {
         @JavascriptInterface
-        fun saveSso(account: String, password: String) {
-            if (!trustedSchoolPage) return
+        fun saveSso(token: String, account: String, password: String) {
+            if (token != bridgeToken || !trustedCasPage) return
             val user = account.trim()
             if (user.isEmpty() || password.isEmpty()) return
             val creds = SecretStore.Credentials(user, password)
