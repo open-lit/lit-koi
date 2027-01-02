@@ -20,6 +20,10 @@ import kotlinx.coroutines.withContext
 class StoreGradesRepository(
     private val store: Store,
     private val onSnapshotChanged: () -> Unit = {},
+    private val fetchExtraGrades: suspend (String) -> DataService.ExtraGrades = { cookie ->
+        EduAppGradeSource(store).fetch(cookie)
+    },
+    private val apiFactory: (String) -> LitApi = { cookie -> LitApi(cookie) },
 ) : GradesRepository {
 
     private val mutableState = MutableStateFlow(readState())
@@ -62,9 +66,14 @@ class StoreGradesRepository(
                 return
             }
             mutableState.update { it.copy(isRefreshing = true, error = null) }
-            val rows = LitApi(cookie).grades()
-            val grades = DataService.buildGrades(rows)
-            val user = DataService.gradeOwner(rows)
+            val merged = withContext(Dispatchers.IO) {
+                DataService.fetchMergedGrades(apiFactory(cookie)) { fetchExtraGrades(cookie) }
+            }
+            val cachedUser = withContext(Dispatchers.IO) { store.readSnapshot()?.user }
+            val user = merged.user.takeIf { it.name.isNotBlank() && it.id.isNotBlank() }
+                ?: cachedUser?.takeIf { it.name.isNotBlank() && it.id.isNotBlank() }
+                ?: merged.user
+            val grades = merged.grades
             DataService.validateGrades(grades, user)
             //用户可能在请求期间切换账号。
             if (store.session.cookie != cookie) {

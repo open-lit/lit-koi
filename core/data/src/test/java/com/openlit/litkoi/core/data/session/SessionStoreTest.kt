@@ -143,6 +143,37 @@ class SessionStoreTest {
     }
 
     @Test
+    fun `eduAppToken 与 eduAppCookie 在重登失效退出与清库时一并清除`() {
+        val store = cipherStore()
+        store.eduAppToken = "tok-1"
+        store.eduAppCookie = "APP=c1"
+        assertEquals("tok-1", store.eduAppToken)
+        assertEquals("APP=c1", store.eduAppCookie)
+
+        store.startEduSession("JSESSIONID=new-1")
+        assertEquals("", store.eduAppToken)
+        assertEquals("", store.eduAppCookie)
+
+        store.eduAppToken = "tok-2"
+        store.eduAppCookie = "APP=c2"
+        store.expireEduSession()
+        assertEquals("", store.eduAppToken)
+        assertEquals("", store.eduAppCookie)
+
+        store.eduAppToken = "tok-3"
+        store.eduAppCookie = "APP=c3"
+        store.clearCookie()
+        assertEquals("", store.eduAppToken)
+        assertEquals("", store.eduAppCookie)
+
+        store.eduAppToken = "tok-4"
+        store.eduAppCookie = "APP=c4"
+        store.clearAll()
+        assertEquals("", store.eduAppToken)
+        assertEquals("", store.eduAppCookie)
+    }
+
+    @Test
     fun `加密失败时宁可不存也不写明文`() {
         val store = SessionStore(context, encrypt = { "" }, decrypt = { "" })
         store.cookie = "JSESSIONID=secret"
@@ -154,5 +185,20 @@ class SessionStoreTest {
         assertFalse(store.loggedIn)
         assertFalse(store.eduEverLoggedIn)
         assertFalse(prefs.contains("cookie"))
+    }
+
+    @Test
+    fun `替换教务会话时加密失败保留原有会话`() {
+        val existing = cipherStore()
+        existing.startEduSession("JSESSIONID=old")
+        existing.eduAppToken = "tok"
+        existing.eduAppCookie = "APP=old"
+
+        val failing = SessionStore(context, encrypt = { "" }, decrypt = { it.removePrefix("enc:") })
+        failing.startEduSession("JSESSIONID=new")
+
+        assertEquals("JSESSIONID=old", failing.cookie)
+        assertEquals("tok", failing.eduAppToken)
+        assertEquals("APP=old", failing.eduAppCookie)
     }
 }
