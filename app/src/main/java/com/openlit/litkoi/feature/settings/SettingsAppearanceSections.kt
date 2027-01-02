@@ -1,5 +1,9 @@
 package com.openlit.litkoi.feature.settings
 
+import com.openlit.litkoi.core.designsystem.theme.LitControlStyle
+import com.openlit.litkoi.core.designsystem.theme.LitListStyle
+import com.openlit.litkoi.core.designsystem.theme.LitLook
+import com.openlit.litkoi.core.designsystem.theme.LitPaletteStyle
 import com.openlit.litkoi.feature.overview.OverviewLayout
 import com.openlit.litkoi.model.AppearanceUiState
 import com.openlit.litkoi.model.LauncherIcon
@@ -15,6 +19,20 @@ internal fun appearanceSection(
     val rows = buildList {
         add(
             SettingsRowUi.Choice(
+                key = "appearance-look",
+                title = "界面外观",
+                value = appearance.themeLook.label,
+                options = LitLook.entries.map { look ->
+                    SettingsRowUi.Choice.Option(
+                        label = look.label,
+                        selected = appearance.themeLook == look,
+                        onSelect = { actions.setThemeLook(look) },
+                    )
+                },
+            ),
+        )
+        add(
+            SettingsRowUi.Choice(
                 key = "appearance-theme",
                 title = "深浅模式",
                 value = appearance.themeMode.label,
@@ -27,32 +45,71 @@ internal fun appearanceSection(
                 },
             ),
         )
+        if (appearance.themeLook.supportsCustomColor) {
+            add(
+                SettingsRowUi.Toggle(
+                    key = "appearance-dynamic",
+                    title = "跟随壁纸取色",
+                    subtitle = if (appearance.dynamicColor) null else ThemeSeed.labelOf(appearance.themeSeed),
+                    checked = appearance.dynamicColor,
+                    onChange = actions::setDynamicColor,
+                ),
+            )
+            add(
+                SettingsRowUi.SeedPalette(
+                    key = "appearance-seed",
+                    title = "主题色",
+                    value = if (appearance.dynamicColor) {
+                        "跟随壁纸"
+                    } else {
+                        ThemeSeed.labelOf(appearance.themeSeed)
+                    },
+                    selectedArgb = if (appearance.dynamicColor) null else appearance.themeSeed,
+                    paletteStyle = appearance.paletteStyle,
+                    onSelect = actions::setThemeSeed,
+                ),
+            )
+            add(
+                SettingsRowUi.Choice(
+                    key = "appearance-palette",
+                    title = "配色风格",
+                    value = appearance.paletteStyle.label,
+                    options = LitPaletteStyle.entries.map { style ->
+                        SettingsRowUi.Choice.Option(
+                            label = style.label,
+                            selected = appearance.paletteStyle == style,
+                            onSelect = { actions.setPaletteStyle(style) },
+                        )
+                    },
+                ),
+            )
+        }
         add(
             SettingsRowUi.Choice(
-                key = "appearance-seed",
-                title = "主题色",
-                value = if (appearance.dynamicColor) {
-                    "跟随壁纸"
-                } else {
-                    ThemeSeed.of(appearance.themeSeed).label
-                },
-                options = ThemeSeed.entries.map { seed ->
+                key = "appearance-list-style",
+                title = "列表样式",
+                value = appearance.listStyle.label,
+                options = LitListStyle.entries.map { style ->
                     SettingsRowUi.Choice.Option(
-                        label = seed.label,
-                        selected = !appearance.dynamicColor &&
-                            ThemeSeed.of(appearance.themeSeed) == seed,
-                        onSelect = { actions.setThemeSeed(seed.argb) },
+                        label = style.label,
+                        selected = appearance.listStyle == style,
+                        onSelect = { actions.setListStyle(style) },
                     )
                 },
             ),
         )
         add(
-            SettingsRowUi.Toggle(
-                key = "appearance-dynamic",
-                title = "跟随壁纸取色",
-                subtitle = if (appearance.dynamicColor) null else ThemeSeed.of(appearance.themeSeed).label,
-                checked = appearance.dynamicColor,
-                onChange = actions::setDynamicColor,
+            SettingsRowUi.Choice(
+                key = "appearance-control-style",
+                title = "控件样式",
+                value = appearance.controlStyle.label,
+                options = LitControlStyle.entries.map { style ->
+                    SettingsRowUi.Choice.Option(
+                        label = style.label,
+                        selected = appearance.controlStyle == style,
+                        onSelect = { actions.setControlStyle(style) },
+                    )
+                },
             ),
         )
         add(

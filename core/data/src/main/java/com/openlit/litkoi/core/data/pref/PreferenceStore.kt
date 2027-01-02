@@ -128,6 +128,22 @@ class PreferenceStore(context: Context) {
         get() = str(KEY_GLASS_EFFECT, "on") != "off"
         set(value) = writeSyncPref(KEY_GLASS_EFFECT, JsonPrimitive(if (value) "on" else "off"))
 
+    var themeLook: String
+        get() = str(KEY_THEME_LOOK)
+        set(value) = writeSyncPref(KEY_THEME_LOOK, JsonPrimitive(value))
+
+    var paletteStyle: String
+        get() = str(KEY_PALETTE_STYLE)
+        set(value) = writeSyncPref(KEY_PALETTE_STYLE, JsonPrimitive(value))
+
+    var listStyle: String
+        get() = str(KEY_LIST_STYLE)
+        set(value) = writeSyncPref(KEY_LIST_STYLE, JsonPrimitive(value))
+
+    var controlStyle: String
+        get() = str(KEY_CONTROL_STYLE)
+        set(value) = writeSyncPref(KEY_CONTROL_STYLE, JsonPrimitive(value))
+
     var scheduleViewMode: String
         get() = str(KEY_SCHEDULE_VIEW_MODE, "week")
         set(value) = prefs.edit { putString(KEY_SCHEDULE_VIEW_MODE, value) }
@@ -438,6 +454,10 @@ class PreferenceStore(context: Context) {
         dynamicColor = str(KEY_DYNAMIC_COLOR),
         themeSeed = themeSeed,
         glassEffect = str(KEY_GLASS_EFFECT),
+        themeLook = themeLook,
+        paletteStyle = paletteStyle,
+        listStyle = listStyle,
+        controlStyle = controlStyle,
         classReminderOn = str(KEY_CLASS_REMINDER_ON),
         powerLowAlertOn = str(KEY_POWER_LOW_ALERT_ON),
         checkinReminderOn = str(KEY_CHECKIN_REMINDER_ON),
@@ -471,6 +491,10 @@ class PreferenceStore(context: Context) {
             validToggle(incoming.dynamicColor)?.let { putString(KEY_DYNAMIC_COLOR, it) }
             if (incoming.themeSeed != 0L) putLong(KEY_THEME_SEED, incoming.themeSeed)
             validToggle(incoming.glassEffect)?.let { putString(KEY_GLASS_EFFECT, it) }
+            if (incoming.themeLook.isNotBlank()) putString(KEY_THEME_LOOK, incoming.themeLook)
+            if (incoming.paletteStyle.isNotBlank()) putString(KEY_PALETTE_STYLE, incoming.paletteStyle)
+            if (incoming.listStyle.isNotBlank()) putString(KEY_LIST_STYLE, incoming.listStyle)
+            if (incoming.controlStyle.isNotBlank()) putString(KEY_CONTROL_STYLE, incoming.controlStyle)
             validToggle(incoming.classReminderOn)?.let { putString(KEY_CLASS_REMINDER_ON, it) }
             validToggle(incoming.powerLowAlertOn)?.let { putString(KEY_POWER_LOW_ALERT_ON, it) }
             validToggle(incoming.checkinReminderOn)?.let { putString(KEY_CHECKIN_REMINDER_ON, it) }
@@ -546,6 +570,7 @@ class PreferenceStore(context: Context) {
         val SyncablePrefs = setOf(
             KEY_THEME_MODE, KEY_OVERVIEW_ORDER, KEY_OVERVIEW_HIDDEN, KEY_NAV_HIDDEN, KEY_NAME_MODE, KEY_NICKNAME,
             KEY_DYNAMIC_COLOR, KEY_THEME_SEED, KEY_GLASS_EFFECT,
+            KEY_THEME_LOOK, KEY_PALETTE_STYLE, KEY_LIST_STYLE, KEY_CONTROL_STYLE,
             KEY_CLASS_REMINDER_ON, KEY_POWER_LOW_ALERT_ON, KEY_CHECKIN_REMINDER_ON, KEY_KEEP_ALIVE_ON,
             KEY_AUTO_EDU_ON, KEY_AUTO_EDU_MIN, KEY_AUTO_CARD_ON, KEY_AUTO_CARD_MIN,
         )
@@ -556,6 +581,10 @@ class PreferenceStore(context: Context) {
         const val KEY_DYNAMIC_COLOR = "dynamicColor"
         const val KEY_THEME_SEED = "themeSeed"
         const val KEY_GLASS_EFFECT = "glassEffect"
+        const val KEY_THEME_LOOK = "themeLook"
+        const val KEY_PALETTE_STYLE = "paletteStyle"
+        const val KEY_LIST_STYLE = "listStyle"
+        const val KEY_CONTROL_STYLE = "controlStyle"
         const val KEY_SCHEDULE_VIEW_MODE = "scheduleViewMode"
         const val KEY_OVERVIEW_ORDER = "overviewOrder"
         const val KEY_OVERVIEW_HIDDEN = "overviewHidden"

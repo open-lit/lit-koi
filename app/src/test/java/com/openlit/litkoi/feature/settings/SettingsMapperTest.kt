@@ -1,5 +1,9 @@
 package com.openlit.litkoi.feature.settings
 
+import com.openlit.litkoi.core.designsystem.theme.LitControlStyle
+import com.openlit.litkoi.core.designsystem.theme.LitListStyle
+import com.openlit.litkoi.core.designsystem.theme.LitLook
+import com.openlit.litkoi.core.designsystem.theme.LitPaletteStyle
 import com.openlit.litkoi.feature.overview.OverviewLayout
 import com.openlit.litkoi.feature.overview.OverviewSection
 import com.openlit.litkoi.model.AppearanceUiState
@@ -29,6 +33,10 @@ class SettingsMapperTest {
         override fun setDynamicColor(on: Boolean) = Unit
         override fun setThemeSeed(argb: Long) = Unit
         override fun setGlass(on: Boolean) = Unit
+        override fun setThemeLook(look: LitLook) = Unit
+        override fun setPaletteStyle(style: LitPaletteStyle) = Unit
+        override fun setListStyle(style: LitListStyle) = Unit
+        override fun setControlStyle(style: LitControlStyle) = Unit
         override fun setNameMode(mode: NameMode) = Unit
         override fun setLauncherIcon(icon: LauncherIcon) = Unit
         override fun editNickname(current: String) = Unit
@@ -1097,6 +1105,107 @@ class SettingsMapperTest {
             noop,
         ).flatMap { it.rows }.first { it.key == "account-unified" }
         assertEquals("同一个状态两处说法必须一致", flat, (paged as SettingsRowUi.Action).value)
+    }
+
+    @Test
+    fun `界面外观两项齐全并按外观控制自定义取色项显隐`() {
+        var pickedSeed: Long? = null
+        val actions = object : SettingsActions by noop {
+            override fun setThemeSeed(argb: Long) {
+                pickedSeed = argb
+            }
+        }
+        val defaultRows = sections(appearance = AppearanceUiState(), actions = actions)
+        val lookChoice = defaultRows.row("appearance-look") as SettingsRowUi.Choice
+        assertEquals(2, lookChoice.options.size)
+        assertEquals(1, lookChoice.options.count { it.selected })
+        assertEquals("Material 3", lookChoice.value)
+        assertNotNull(defaultRows.row("appearance-dynamic"))
+        assertNotNull(defaultRows.row("appearance-palette"))
+        val dynamicPalette = defaultRows.row("appearance-seed") as SettingsRowUi.SeedPalette
+        assertNull(dynamicPalette.selectedArgb)
+        assertEquals("跟随壁纸", dynamicPalette.value)
+
+        val customRows = sections(
+            appearance = AppearanceUiState(
+                themeLook = LitLook.Material,
+                dynamicColor = false,
+                themeSeed = 0xFF123456L,
+            ),
+            actions = actions,
+        )
+        val customPalette = customRows.row("appearance-seed") as SettingsRowUi.SeedPalette
+        assertEquals(0xFF123456L, customPalette.selectedArgb)
+        assertEquals("#123456", customPalette.value)
+        val dynamicToggle = customRows.row("appearance-dynamic") as SettingsRowUi.Toggle
+        assertEquals("#123456", dynamicToggle.subtitle)
+        assertTrue(dynamicToggle.subtitle!!.length <= 14)
+        customPalette.onSelect(0xFFABCDEFL)
+        assertEquals(0xFFABCDEFL, pickedSeed)
+
+        val iosRows = sections(appearance = AppearanceUiState(themeLook = LitLook.Ios))
+        assertNull("iOS 不应显示主题色", iosRows.row("appearance-seed"))
+        assertNull("iOS 不应显示壁纸取色", iosRows.row("appearance-dynamic"))
+        assertNull("iOS 不应显示配色风格", iosRows.row("appearance-palette"))
+    }
+
+    @Test
+    fun `新增主题设置选项与回调接线正确且副标题不超长`() {
+        var pickedLook: LitLook? = null
+        var pickedPalette: LitPaletteStyle? = null
+        var pickedList: LitListStyle? = null
+        var pickedControl: LitControlStyle? = null
+        val actions = object : SettingsActions by noop {
+            override fun setThemeLook(look: LitLook) {
+                pickedLook = look
+            }
+
+            override fun setPaletteStyle(style: LitPaletteStyle) {
+                pickedPalette = style
+            }
+
+            override fun setListStyle(style: LitListStyle) {
+                pickedList = style
+            }
+
+            override fun setControlStyle(style: LitControlStyle) {
+                pickedControl = style
+            }
+        }
+        val rows = sections(
+            appearance = AppearanceUiState(
+                themeLook = LitLook.Material,
+                paletteStyle = LitPaletteStyle.Expressive,
+                listStyle = LitListStyle.Separate,
+                controlStyle = LitControlStyle.Material,
+            ),
+            actions = actions,
+        )
+        val lookRow = rows.row("appearance-look") as SettingsRowUi.Choice
+        lookRow.options.first { it.label == "iOS" }.onSelect()
+        assertEquals(LitLook.Ios, pickedLook)
+
+        val paletteRow = rows.row("appearance-palette") as SettingsRowUi.Choice
+        assertEquals(LitPaletteStyle.entries.size, paletteRow.options.size)
+        assertEquals("表现力", paletteRow.value)
+        paletteRow.options.first { it.label == "中性" }.onSelect()
+        assertEquals(LitPaletteStyle.Neutral, pickedPalette)
+
+        val listRow = rows.row("appearance-list-style") as SettingsRowUi.Choice
+        assertEquals(LitListStyle.entries.size, listRow.options.size)
+        assertEquals("每行分开", listRow.value)
+        listRow.options.first { it.label == "分组卡片" }.onSelect()
+        assertEquals(LitListStyle.Grouped, pickedList)
+
+        val controlRow = rows.row("appearance-control-style") as SettingsRowUi.Choice
+        assertEquals(LitControlStyle.entries.size, controlRow.options.size)
+        assertEquals("Material 3", controlRow.value)
+        controlRow.options.first { it.label == "Mochi" }.onSelect()
+        assertEquals(LitControlStyle.Mochi, pickedControl)
+
+        val tooLong = rows.first { it.key == "appearance" }.rows
+            .mapNotNull { row -> row.subtitle?.takeIf { it.length > 14 }?.let { "${row.key}: $it" } }
+        assertTrue("外观组副标题不应超过 14 汉字：$tooLong", tooLong.isEmpty())
     }
 
     private companion object {

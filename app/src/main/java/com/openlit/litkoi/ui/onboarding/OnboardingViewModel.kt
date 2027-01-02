@@ -3,6 +3,7 @@ package com.openlit.litkoi.ui.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.openlit.litkoi.core.designsystem.theme.LitLook
 import com.openlit.litkoi.data.AppContainer
 import com.openlit.litkoi.feature.onboarding.OnboardingActions
 import com.openlit.litkoi.feature.onboarding.OnboardingCloudStatus
@@ -92,6 +93,7 @@ class OnboardingViewModel(
         override fun refreshNotifyHealth() = container.notify.refreshHealth()
 
         override fun setThemeMode(mode: ThemeMode) = container.appearance.setThemeMode(mode)
+        override fun setThemeLook(look: LitLook) = container.appearance.setThemeLook(look)
         override fun setDynamicColor(on: Boolean) = container.appearance.setDynamicColor(on)
         override fun setThemeSeed(argb: Long) = container.appearance.setThemeSeed(argb)
         override fun setGlass(on: Boolean) = container.appearance.setGlass(on)

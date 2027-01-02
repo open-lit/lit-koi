@@ -2,9 +2,10 @@ package com.openlit.litkoi.feature.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
@@ -15,18 +16,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.openlit.litkoi.core.designsystem.icon.LitIcon
-import com.openlit.litkoi.core.designsystem.icon.LitIconTile
 import com.openlit.litkoi.core.designsystem.icon.LitIcons
+import com.openlit.litkoi.model.ThemeSeed
+import kotlinx.collections.immutable.toImmutableList
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.list.MochiListDisclosure
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
+import ui.feice.mochi.picker.MochiSeedPalette
 import ui.feice.mochi.theme.MochiTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -47,7 +51,7 @@ private fun SettingsRowView(row: SettingsRowUi) {
         is SettingsRowUi.Toggle -> MochiListRow(
             title = row.title,
             subtitle = row.subtitle,
-            leading = { LitIconTile(row.leadingIcon()) },
+            leading = { LitIcon(name = row.leadingIcon(), size = 20.dp, filled = true) },
             trailing = {
                 MochiSwitch(
                     checked = row.checked,
@@ -63,7 +67,7 @@ private fun SettingsRowView(row: SettingsRowUi) {
             subtitle = row.subtitle,
             value = row.value,
             onClick = row.onClick,
-            leading = { LitIconTile(row.leadingIcon()) },
+            leading = { LitIcon(name = row.leadingIcon(), size = 20.dp, filled = true) },
             destructive = row.destructive,
             chevron = true,
         )
@@ -72,13 +76,13 @@ private fun SettingsRowView(row: SettingsRowUi) {
             title = row.title,
             subtitle = row.subtitle,
             value = row.value,
-            leading = { LitIconTile(row.leadingIcon()) },
+            leading = { LitIcon(name = row.leadingIcon(), size = 20.dp, filled = true) },
         )
 
         is SettingsRowUi.Sortable -> MochiListRow(
             title = row.title,
             subtitle = row.subtitle,
-            leading = { LitIconTile(row.leadingIcon()) },
+            leading = { LitIcon(name = row.leadingIcon(), size = 20.dp, filled = true) },
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ArrowButton(
@@ -110,7 +114,7 @@ private fun SettingsRowView(row: SettingsRowUi) {
                 onExpandedChange = { expanded = it },
                 subtitle = row.subtitle,
                 value = row.value,
-                leading = { LitIconTile(row.leadingIcon()) },
+                leading = { LitIcon(name = row.leadingIcon(), size = 20.dp, filled = true) },
             ) {
                 row.options.forEach { option ->
                     MochiListRow(
@@ -120,6 +124,36 @@ private fun SettingsRowView(row: SettingsRowUi) {
                             option.onSelect()
                             expanded = false
                         },
+                    )
+                }
+            }
+        }
+
+        is SettingsRowUi.SeedPalette -> {
+            var expanded by remember(row.key) { mutableStateOf(false) }
+            val seeds = remember { ThemeSeed.entries.map { Color(it.argb) }.toImmutableList() }
+            MochiListDisclosure(
+                title = row.title,
+                expanded = expanded,
+                onExpandedChange = { expanded = it },
+                subtitle = row.subtitle,
+                value = row.value,
+                leading = { LitIcon(name = row.leadingIcon(), size = 20.dp, filled = true) },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    MochiSeedPalette(
+                        selected = row.selectedArgb?.let(::Color),
+                        onSelect = { color ->
+                            row.onSelect((color.toArgb().toLong() and 0x00FFFFFFL) or 0xFF000000L)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        seeds = seeds,
+                        style = row.paletteStyle.mochi,
+                        custom = true,
                     )
                 }
             }
@@ -165,10 +199,15 @@ private fun SettingsRowUi.leadingIcon(): String = when (key) {
     "account-card" -> LitIcons.Card
     "account-last-sync" -> LitIcons.Clock
     "account-sso-retry" -> LitIcons.Refresh
+    "appearance-look" -> LitIcons.Look
     "appearance-theme" -> LitIcons.Contrast
     "appearance-seed" -> LitIcons.Palette
     "appearance-dynamic" -> LitIcons.Palette
+    "appearance-palette" -> LitIcons.Brush
+    "appearance-list-style" -> LitIcons.ListStyle
+    "appearance-control-style" -> LitIcons.ControlStyle
     "appearance-glass" -> LitIcons.Sparkles
+    "appearance-icon" -> LitIcons.AppIcon
     "appearance-name" -> LitIcons.Badge
     "appearance-nickname" -> LitIcons.Edit
     "overview-timeline" -> LitIcons.Clock

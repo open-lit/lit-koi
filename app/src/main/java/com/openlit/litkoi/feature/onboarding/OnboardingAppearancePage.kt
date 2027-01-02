@@ -3,6 +3,7 @@ package com.openlit.litkoi.feature.onboarding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,8 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -37,17 +38,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openlit.litkoi.core.designsystem.icon.LitIcon
 import com.openlit.litkoi.core.designsystem.icon.LitIcons
+import com.openlit.litkoi.core.designsystem.theme.LitLook
+import com.openlit.litkoi.core.designsystem.theme.LitPaletteStyle
 import com.openlit.litkoi.core.designsystem.theme.LitTheme
 import com.openlit.litkoi.model.AppearanceUiState
 import com.openlit.litkoi.model.ThemeMode
 import com.openlit.litkoi.model.ThemeSeed
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.MochiTabBar
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.glass.mochiBackdropSource
 import ui.feice.mochi.effect.glass.rememberMochiBarBackdrop
+import ui.feice.mochi.picker.MochiSeedPalette
 import ui.feice.mochi.theme.MochiTheme
 
 @Composable
@@ -81,6 +87,29 @@ internal fun OnboardingAppearancePage(
 
         Spacer(Modifier.height(18.dp))
 
+        Text(
+            text = "界面外观",
+            style = MochiTheme.textStyles.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+            color = scheme.onSurface,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LitLook.entries.forEach { look ->
+                MochiChip(
+                    label = look.label,
+                    selected = appearance.themeLook == look,
+                    onClick = { actions.setThemeLook(look) },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -96,6 +125,9 @@ internal fun OnboardingAppearancePage(
                     dynamicColor = appearance.dynamicColor,
                     glass = false,
                     seedColor = seedColor,
+                    look = appearance.themeLook,
+                    paletteStyle = appearance.paletteStyle,
+                    systemBarAppearance = false,
                 ) {
                     SingleModeThumbnail(icon = LitIcons.Sun)
                 }
@@ -111,6 +143,9 @@ internal fun OnboardingAppearancePage(
                     dynamicColor = appearance.dynamicColor,
                     glass = false,
                     seedColor = seedColor,
+                    look = appearance.themeLook,
+                    paletteStyle = appearance.paletteStyle,
+                    systemBarAppearance = false,
                 ) {
                     SingleModeThumbnail(icon = LitIcons.Moon)
                 }
@@ -124,57 +159,62 @@ internal fun OnboardingAppearancePage(
                 SystemModeThumbnail(
                     dynamicColor = appearance.dynamicColor,
                     seedColor = seedColor,
+                    look = appearance.themeLook,
+                    paletteStyle = appearance.paletteStyle,
                 )
             }
         }
 
-        Spacer(Modifier.height(18.dp))
+        if (appearance.themeLook.supportsCustomColor) {
+            Spacer(Modifier.height(18.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "主题色",
-                style = MochiTheme.textStyles.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
-                color = scheme.onSurface,
-            )
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "跟随壁纸",
-                    style = MochiTheme.textStyles.body.copy(fontSize = 15.sp),
-                    color = scheme.onSurfaceVariant,
+                    text = "主题色",
+                    style = MochiTheme.textStyles.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                    color = scheme.onSurface,
                 )
-                MochiSwitch(
-                    checked = appearance.dynamicColor,
-                    onCheckedChange = actions::setDynamicColor,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "跟随壁纸",
+                        style = MochiTheme.textStyles.body.copy(fontSize = 15.sp),
+                        color = scheme.onSurfaceVariant,
+                    )
+                    MochiSwitch(
+                        checked = appearance.dynamicColor,
+                        onCheckedChange = actions::setDynamicColor,
+                    )
+                }
             }
-        }
 
-        Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(10.dp))
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(19.dp))
-                .background(scheme.surfaceContainer)
-                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.65f), RoundedCornerShape(19.dp))
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemeSeed.entries.forEach { seed ->
-                val active = !appearance.dynamicColor && appearance.themeSeed == seed.argb
-                ThemeSwatchCircle(
-                    label = seed.label,
-                    color = Color(seed.argb),
-                    selected = active,
-                    onClick = { actions.setThemeSeed(seed.argb) },
+            val paletteSeeds = remember { ThemeSeed.entries.map { Color(it.argb) }.toImmutableList() }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(19.dp))
+                    .background(scheme.surfaceContainer)
+                    .border(1.dp, scheme.outlineVariant.copy(alpha = 0.65f), RoundedCornerShape(19.dp))
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+            ) {
+                MochiSeedPalette(
+                    selected = if (appearance.dynamicColor) null else Color(appearance.themeSeed),
+                    onSelect = { color ->
+                        actions.setThemeSeed((color.toArgb().toLong() and 0x00FFFFFFL) or 0xFF000000L)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    seeds = paletteSeeds,
+                    style = appearance.paletteStyle.mochi,
+                    custom = true,
+                    swatchSize = 44.dp,
                 )
             }
         }
@@ -265,116 +305,84 @@ private fun SingleModeThumbnail(icon: String) {
 private fun SystemModeThumbnail(
     dynamicColor: Boolean,
     seedColor: Color,
+    look: LitLook,
+    paletteStyle: LitPaletteStyle,
 ) {
     Row(modifier = Modifier.fillMaxSize()) {
-        LitTheme(
-            darkTheme = false,
-            dynamicColor = dynamicColor,
-            glass = false,
-            seedColor = seedColor,
-        ) {
-            val light = MochiTheme.colorScheme
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(light.background)
-                    .padding(start = 9.dp, top = 10.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        //weight 必须放在 LitTheme 外层：MochiTheme(look) 内部会包裹过渡容器，内层 weight 不生效。
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            LitTheme(
+                darkTheme = false,
+                dynamicColor = dynamicColor,
+                glass = false,
+                seedColor = seedColor,
+                look = look,
+                paletteStyle = paletteStyle,
+                systemBarAppearance = false,
             ) {
-                LitIcon(name = LitIcons.Sun, tint = light.primary, size = 13.dp)
-                Box(
+                val light = MochiTheme.colorScheme
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
-                        .background(light.surfaceContainerHigh),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.75f)
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
-                        .background(light.primaryContainer)
-                        .align(Alignment.End),
-                )
+                        .fillMaxSize()
+                        .background(light.background)
+                        .padding(start = 9.dp, top = 10.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                ) {
+                    LitIcon(name = LitIcons.Sun, tint = light.primary, size = 13.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
+                            .background(light.surfaceContainerHigh),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.75f)
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
+                            .background(light.primaryContainer)
+                            .align(Alignment.End),
+                    )
+                }
             }
         }
-        LitTheme(
-            darkTheme = true,
-            dynamicColor = dynamicColor,
-            glass = false,
-            seedColor = seedColor,
-        ) {
-            val dark = MochiTheme.colorScheme
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(dark.background)
-                    .padding(end = 9.dp, top = 10.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.End,
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            LitTheme(
+                darkTheme = true,
+                dynamicColor = dynamicColor,
+                glass = false,
+                seedColor = seedColor,
+                look = look,
+                paletteStyle = paletteStyle,
+                systemBarAppearance = false,
             ) {
-                LitIcon(name = LitIcons.Moon, tint = dark.primary, size = 13.dp)
-                Box(
+                val dark = MochiTheme.colorScheme
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp))
-                        .background(dark.surfaceContainerHigh),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.75f)
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp))
-                        .background(dark.primaryContainer)
-                        .align(Alignment.Start),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThemeSwatchCircle(
-    label: String,
-    color: Color,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(46.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .semantics {
-                contentDescription = label
-                this.selected = selected
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .size(37.dp)
-                    .border(2.dp, color, CircleShape),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(29.dp)
-                .clip(CircleShape)
-                .background(color),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (selected) {
-                LitIcon(
-                    name = LitIcons.Checkmark,
-                    tint = Color.White,
-                    size = 16.dp,
-                )
+                        .fillMaxSize()
+                        .background(dark.background)
+                        .padding(end = 9.dp, top = 10.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    LitIcon(name = LitIcons.Moon, tint = dark.primary, size = 13.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp))
+                            .background(dark.surfaceContainerHigh),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.75f)
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp))
+                            .background(dark.primaryContainer)
+                            .align(Alignment.Start),
+                    )
+                }
             }
         }
     }

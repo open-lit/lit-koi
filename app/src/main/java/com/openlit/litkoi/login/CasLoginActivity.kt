@@ -36,6 +36,10 @@ class CasLoginActivity : ComponentActivity() {
                 dynamicColor = appearance.dynamicColor,
                 glass = appearance.glass,
                 seedColor = androidx.compose.ui.graphics.Color(appearance.themeSeed),
+                look = appearance.themeLook,
+                paletteStyle = appearance.paletteStyle,
+                listStyle = appearance.listStyle,
+                controlStyle = appearance.controlStyle,
             ) {
                 SideEffect {
                     window.decorView.setBackgroundColor(

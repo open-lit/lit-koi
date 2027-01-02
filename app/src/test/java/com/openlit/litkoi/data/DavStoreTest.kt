@@ -323,6 +323,33 @@ class DavStoreTest {
     }
 
     @Test
+    fun `新增主题外观偏好可往返同步且旧包空串不覆盖本机`() {
+        val store = Store(context)
+        store.preference.themeLook = "Material"
+        store.preference.paletteStyle = "Expressive"
+        store.preference.listStyle = "Separate"
+        store.preference.controlStyle = "Material"
+
+        val exported = store.preference.exportPrefs()
+
+        prefs.edit().clear().commit()
+        val target = Store(context)
+        target.preference.importPrefs(exported)
+        val restored = Store(context).preference
+        assertEquals("Material", restored.themeLook)
+        assertEquals("Expressive", restored.paletteStyle)
+        assertEquals("Separate", restored.listStyle)
+        assertEquals("Material", restored.controlStyle)
+
+        restored.importPrefs(SyncPrefs(themeMode = "Dark"))
+        val afterLegacy = Store(context).preference
+        assertEquals("Material", afterLegacy.themeLook)
+        assertEquals("Expressive", afterLegacy.paletteStyle)
+        assertEquals("Separate", afterLegacy.listStyle)
+        assertEquals("Material", afterLegacy.controlStyle)
+    }
+
+    @Test
     fun `电费澡堂查寝缓存可往返导入导出且绝不带出 cookie`() {
         val store = Store(context)
         store.session.zhydCookie = "JSESSIONID=ZHYD"
