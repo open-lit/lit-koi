@@ -13,6 +13,7 @@ internal object CasLoginScripts {
     return """
         (function(){
           var __litkoiToken = $tokenJson;
+          if(window.top!==window.self) return;
           if(location.protocol!=='https:' || location.hostname!=='$CAS_HOST' || location.port) return;
           try {
           if (window.__litkoiAutoBusy) return;
@@ -449,6 +450,8 @@ internal object CasLoginScripts {
             (function(){
               try {
                 var __litkoiToken = $tokenJson;
+                if(window.top!==window.self) return;
+                if(location.protocol!=='https:' || location.hostname!=='$CAS_HOST' || location.port) return;
                 function visible(el) {
                   if (!el) return false;
                   var st = window.getComputedStyle ? getComputedStyle(el) : null;
@@ -511,6 +514,8 @@ internal object CasLoginScripts {
         (function(){
           try {
             var __litkoiToken = $tokenJson;
+            if(window.top!==window.self) return;
+            if(location.protocol!=='https:' || location.hostname!=='$CAS_HOST' || location.port) return;
             var errEl = document.querySelector('#error, .error-tip, #msg, .auth_error');
             var errText = errEl ? (errEl.innerText || errEl.textContent || '').trim() : '';
             if (errText) {

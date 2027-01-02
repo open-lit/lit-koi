@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -18,41 +18,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '21'
           cache: gradle
-
-      - name: 解码签名文件
-        env:
-          KEYSTORE_BASE64: ${{ secrets.LITKOI_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.LITKOI_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.LITKOI_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.LITKOI_KEY_PASSWORD }}
-        run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            missing=()
-            [ -z "$KEYSTORE_BASE64" ] && missing+=("LITKOI_KEYSTORE_BASE64")
-            [ -z "$KEYSTORE_PASSWORD" ] && missing+=("LITKOI_KEYSTORE_PASSWORD")
-            [ -z "$KEY_ALIAS" ] && missing+=("LITKOI_KEY_ALIAS")
-            [ -z "$KEY_PASSWORD" ] && missing+=("LITKOI_KEY_PASSWORD")
-            if [ "${#missing[@]}" -gt 0 ]; then
-              echo "::error::tag 发版缺少签名 Secrets：${missing[*]}"
-              exit 1
-            fi
-          fi
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            mkdir -p .ci-secrets
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > .ci-secrets/lit-koi.jks
-            echo "LITKOI_KEYSTORE_FILE=$PWD/.ci-secrets/lit-koi.jks" >> "$GITHUB_ENV"
-          else
-            echo "警告：未配置 LITKOI_KEYSTORE_BASE64，手动构建将产出未签名包"
-          fi
 
       - name: 准备 Android SDK
         run: |
@@ -85,10 +60,29 @@ jobs:
 
       - name: 构建 release APK
         env:
+          LITKOI_KEYSTORE_BASE64: ${{ secrets.LITKOI_KEYSTORE_BASE64 }}
           LITKOI_KEYSTORE_PASSWORD: ${{ secrets.LITKOI_KEYSTORE_PASSWORD }}
           LITKOI_KEY_ALIAS: ${{ secrets.LITKOI_KEY_ALIAS }}
           LITKOI_KEY_PASSWORD: ${{ secrets.LITKOI_KEY_PASSWORD }}
         run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            missing=()
+            [ -z "$LITKOI_KEYSTORE_BASE64" ] && missing+=("LITKOI_KEYSTORE_BASE64")
+            [ -z "$LITKOI_KEYSTORE_PASSWORD" ] && missing+=("LITKOI_KEYSTORE_PASSWORD")
+            [ -z "$LITKOI_KEY_ALIAS" ] && missing+=("LITKOI_KEY_ALIAS")
+            [ -z "$LITKOI_KEY_PASSWORD" ] && missing+=("LITKOI_KEY_PASSWORD")
+            if [ "${#missing[@]}" -gt 0 ]; then
+              echo "::error::tag 发版缺少签名 Secrets：${missing[*]}"
+              exit 1
+            fi
+          fi
+          if [ -n "$LITKOI_KEYSTORE_BASE64" ]; then
+            mkdir -p .ci-secrets
+            printf '%s' "$LITKOI_KEYSTORE_BASE64" | base64 -d > .ci-secrets/lit-koi.jks
+            export LITKOI_KEYSTORE_FILE="$PWD/.ci-secrets/lit-koi.jks"
+          else
+            echo "警告：未配置 LITKOI_KEYSTORE_BASE64，手动构建将产出未签名包"
+          fi
           chmod +x ./gradlew
           ./gradlew :app:assembleRelease --no-daemon --console=plain
 
@@ -114,33 +108,48 @@ jobs:
             exit 1
           fi
 
-      - name: 生成 Release 说明
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          python3 .github/scripts/release_notes.py "$GITHUB_REF_NAME" > release-notes.md
-
       - name: 清理签名文件
         if: always()
         run: rm -rf .ci-secrets
 
       - name: 上传产物
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: litkoi-apk-${{ github.run_number }}
           path: app/build/outputs/apk/release/*.apk
           retention-days: 14
 
-      - name: 发布到 Releases
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v3
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          files: app/build/outputs/apk/release/*.apk
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: litkoi-apk-${{ github.run_number }}
+          path: dist
+
+      - name: 生成 Release 说明
+        run: |
+          python3 .github/scripts/release_notes.py "$GITHUB_REF_NAME" > release-notes.md
+
+      - name: 发布到 Releases
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          files: dist/*.apk
           name: ${{ github.ref_name }}
           body_path: release-notes.md
           prerelease: ${{ contains(github.ref_name, '-') }}
 
       - name: 同步 CNB Release
-        if: startsWith(github.ref, 'refs/tags/')
         timeout-minutes: 15
         env:
           CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
@@ -148,8 +157,8 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
         run: |
           if [ -z "$CNB_TOKEN" ] || [ -z "$CNB_REPO" ]; then
-            echo "::warning::未配置 CNB_TOKEN 或仓库变量 CNB_REPO，跳过 CNB 同步"
-            exit 0
+            echo "::error::未配置 CNB_TOKEN 或仓库变量 CNB_REPO，无法同步 CNB Release"
+            exit 1
           fi
           python3 .github/scripts/sync_cnb_release.py "$GITHUB_REF_NAME" \
-            app/build/outputs/apk/release/app-release.apk release-notes.md
+            dist/app-release.apk release-notes.md

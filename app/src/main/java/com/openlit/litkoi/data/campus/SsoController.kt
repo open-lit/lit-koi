@@ -35,7 +35,8 @@ class SsoController(
     companion object {
 
         fun read(store: Store): AutoLoginUiState {
-            val hasCreds = store.session.secrets.has(SecretStore.Scope.Sso)
+            val hasCreds = store.preference.rememberSsoPassword &&
+                store.session.secrets.has(SecretStore.Scope.Sso)
             return AutoLoginUiState(
                 enabled = hasCreds,
                 blockedReason = store.preference.ssoAutoBlockedReason,
@@ -115,7 +116,10 @@ class SsoController(
         withContext(Dispatchers.IO) {
             if (!gate.isCurrent(generation)) return@withContext false
             val saved = store.session.secrets.remember(SecretStore.Scope.Sso, credentials.account, credentials.password)
-            if (saved) CasAutoAuth.clearAutoBlockState(store, clearOkGap = true)
+            if (saved) {
+                store.preference.rememberSsoPassword = true
+                CasAutoAuth.clearAutoBlockState(store, clearOkGap = true)
+            }
             saved
         }
 

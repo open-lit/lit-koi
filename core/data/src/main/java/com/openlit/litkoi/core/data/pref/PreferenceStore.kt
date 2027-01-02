@@ -339,6 +339,12 @@ class PreferenceStore(context: Context) {
             putString(KEY_BATH_AUTO_CANCEL_GUIDE_SEEN, if (value) "on" else "off")
         }
 
+    var rememberSsoPassword: Boolean
+        get() = str(KEY_REMEMBER_SSO_PASSWORD) == "on"
+        set(value) = prefs.edit {
+            putString(KEY_REMEMBER_SSO_PASSWORD, if (value) "on" else "off")
+        }
+
     var ssoAutoBlockedReason: String
         get() = str(KEY_SSO_AUTO_BLOCKED)
         set(value) = prefs.edit { putString(KEY_SSO_AUTO_BLOCKED, value) }
@@ -512,6 +518,7 @@ class PreferenceStore(context: Context) {
             remove(KEY_BATH_AUTO_CANCEL_SHOWER_MIN)
             remove("eduAutoLoginOn")
             remove("ssoAutoLoginOn")
+            remove(KEY_REMEMBER_SSO_PASSWORD)
             remove(KEY_SSO_AUTO_BLOCKED)
             remove(KEY_SSO_AUTO_FAIL_AT)
             remove(KEY_SSO_AUTO_OK_AT)
@@ -596,6 +603,7 @@ class PreferenceStore(context: Context) {
         const val KEY_BATH_AUTO_CANCEL_MIN = "bathAutoCancelMinutes"
         const val KEY_BATH_AUTO_CANCEL_SHOWER_MIN = "bathAutoCancelShowerMinutes"
         const val KEY_BATH_AUTO_CANCEL_GUIDE_SEEN = "bathAutoCancelGuideSeen"
+        const val KEY_REMEMBER_SSO_PASSWORD = "rememberSsoPassword"
         const val KEY_SSO_AUTO_BLOCKED = "ssoAutoBlockedReason"
         const val KEY_SSO_AUTO_FAIL_AT = "ssoAutoLastFailAt"
         const val KEY_SSO_AUTO_OK_AT = "ssoAutoLastOkAt"

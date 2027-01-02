@@ -1,5 +1,7 @@
 package com.openlit.litkoi.data.edu
 
+import com.openlit.litkoi.testStore
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.openlit.litkoi.core.data.jw.AuthLog
@@ -33,7 +35,7 @@ import org.robolectric.annotation.Config
 class EduAuthAndKeepAliveTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
-    private val store by lazy { Store(context) }
+    private val store by lazy { testStore(context) }
     private val secretPrefs by lazy { context.getSharedPreferences("litkb-secret", Context.MODE_PRIVATE) }
 
     @Before
@@ -47,6 +49,7 @@ class EduAuthAndKeepAliveTest {
 
     private fun seedSsoSecret() {
         secretPrefs.edit().putString("credentials.sso", "opaque-sso").commit()
+        store.preference.rememberSsoPassword = true
     }
 
     @Test

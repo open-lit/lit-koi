@@ -139,8 +139,8 @@ class DataServiceGradesTest {
     }
 
     @Test
-    fun `正式成绩为空或非认证异常时可使用免修成绩与 resolveUser`() {
-        withGradeServer(handler = { 500 to "error" }) { baseUrl ->
+    fun `正式成绩成功但为空时可使用免修成绩与 resolveUser`() {
+        withGradeServer(handler = { 200 to """{"rows":[]}""" }) { baseUrl ->
             var resolved = false
             val result = runBlocking {
                 DataService.fetchMergedGrades(LitApi("JSESSIONID=ok", baseUrl)) {

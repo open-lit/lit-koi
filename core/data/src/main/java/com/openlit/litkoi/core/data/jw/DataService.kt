@@ -351,15 +351,10 @@ object DataService {
         api: LitApi,
         extraGrades: suspend () -> ExtraGrades = { ExtraGrades() },
     ): MergedGrades {
-        val (primaryResult, extraResult) = coroutineScope {
-            val primaryAsync = async { runCatching { api.grades() } }
+        val (primaryRows, extraResult) = coroutineScope {
             val extraAsync = async { runCatching { extraGrades() } }
-            primaryAsync.await() to extraAsync.await()
+            api.grades() to extraAsync.await()
         }
-        val primaryError = primaryResult.exceptionOrNull()?.also {
-            if (it.isAuthOrCancel()) throw it
-        }
-        val primaryRows = primaryResult.getOrDefault(emptyList())
         val extra = extraResult.getOrElse { error ->
             if (error is CancellationException) throw error
             AuthLog.record("EduAppGrades", "extra failed msg=${error.message}")
@@ -370,7 +365,6 @@ object DataService {
             "EduAppGrades",
             "merge primary=${primaryRows.size} extra=${extra.rows.size} merged=${mergedRows.size}",
         )
-        if (mergedRows.isEmpty() && primaryError != null) throw primaryError
 
         fun User.isComplete(): Boolean = name.isNotBlank() && id.isNotBlank()
         var user = gradeOwner(primaryRows).takeIf { it.isComplete() }

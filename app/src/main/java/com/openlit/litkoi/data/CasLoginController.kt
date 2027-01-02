@@ -292,8 +292,12 @@ class CasLoginController(
     private fun isTrustedBridgePage(owner: WebView? = view): Boolean {
         if (owner == null || owner !== view) return false
         val url = owner.url ?: return false
-        val host = Uri.parse(url).host ?: return false
+        val uri = Uri.parse(url)
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        val host = uri.host ?: return false
         if (!host.equals(CampusEndpoints.CAS_HOST, ignoreCase = true)) return false
+        if (uri.userInfo != null) return false
+        if (uri.port != -1 && uri.port != 443) return false
         return when (_state.value) {
             is CasLoginState.Loading,
             is CasLoginState.Submitting,

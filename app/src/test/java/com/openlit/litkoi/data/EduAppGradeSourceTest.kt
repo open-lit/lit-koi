@@ -3,6 +3,7 @@ package com.openlit.litkoi.data
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.openlit.litkoi.core.data.net.LitApi
+import com.openlit.litkoi.testStore
 import java.io.BufferedInputStream
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -23,7 +24,7 @@ import org.robolectric.annotation.Config
 class EduAppGradeSourceTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
-    private val store by lazy { Store(context) }
+    private val store by lazy { testStore(context) }
 
     @Before
     fun reset() {

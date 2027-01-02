@@ -1,5 +1,7 @@
 package com.openlit.litkoi.data
 
+import com.openlit.litkoi.testStore
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlin.math.abs
@@ -18,7 +20,7 @@ import org.robolectric.annotation.Config
 class CasSliderSolverTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
-    private val store by lazy { Store(context) }
+    private val store by lazy { testStore(context) }
     private val secretPrefs by lazy { context.getSharedPreferences("litkb-secret", Context.MODE_PRIVATE) }
 
     @Before
@@ -100,12 +102,17 @@ class CasSliderSolverTest {
         assertFalse("没凭证时不能试", CasAutoAuth.canAttempt(store))
 
         secretPrefs.edit().putString("credentials.sso", "encrypted-blob").commit()
+        assertFalse(
+            "未同意记住密码时不能自动重登",
+            CasAutoAuth.canAttempt(store, now = 1_000_000L),
+        )
+        store.preference.rememberSsoPassword = true
         assertTrue(
-            "存了凭证就该能自动重登，不需要任何开关",
+            "存了凭证且同意记住密码才能自动重登",
             CasAutoAuth.canAttempt(store, now = 1_000_000L),
         )
 
-        //开关是否生效只看凭证是否存在，不读已移除的前端开关。
+        //开关是否生效只看凭证是否存在与记住密码同意状态，不读已移除的前端开关。
         context.getSharedPreferences("litkb", Context.MODE_PRIVATE).edit()
             .putString("ssoAutoLoginOn", "off").commit()
         assertTrue(
@@ -117,6 +124,7 @@ class CasSliderSolverTest {
     @Test
     fun `遇动态码或密码错误会立刻熔断，重新绑定或清除凭证后恢复`() {
         secretPrefs.edit().putString("credentials.sso", "encrypted-blob").commit()
+        store.preference.rememberSsoPassword = true
         assertTrue(CasAutoAuth.canAttempt(store, now = 1_000_000L))
 
         store.preference.ssoAutoBlockedReason = CasAutoAuth.BLOCKED_DYNAMIC_CODE

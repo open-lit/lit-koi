@@ -14,14 +14,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * GitHub Releases 决定版本、说明和摘要；CNB 只提供同版本的备用下载。
+ * GitHub Releases 决定版本、说明和摘要；CNB 提供同版本 APK 的国内优先下载。
  *
  * 仓库地址：
  * - GitHub：https://github.com/open-lit/lit-koi
  * - CNB 镜像：https://cnb.cool/open-lit-org/lit-koi
  * 直接拉 release 列表，按 tag 里的版本号选出最大的那条：
  * - GET https://api.github.com/repos/{owner}/{repo}/releases?per_page=100
- * - CNB 只作为同版本 APK 的备用下载地址，不参与版本和摘要判定
+ * - CNB 只作为同版本 APK 的国内优先下载地址，不参与版本和摘要判定
  *
  * 只做「检查 + 提供下载链接」，不做静默安装——APK 下载完成后由用户确认交给系统安装器。
  */
@@ -32,17 +32,17 @@ data class UpdateInfo(
     val version: String,
     val name: String,
     val notes: String,
-    /** 首选 APK 直链；找不到 apk 资源时为 null（仍可跳 release 页面） */
+    /** GitHub 官方 APK 直链；找不到 apk 资源时为 null（仍可跳 release 页面） */
     val apkUrl: String?,
     val pageUrl: String,
     val publishedAt: String,
-    /** 备用 APK 直链（同版本 CNB 镜像，仍用 GitHub 摘要校验）。 */
+    /** CNB 同版本镜像直链，国内优先下载，仍用 GitHub 摘要校验。 */
     val fallbackApkUrls: List<String> = emptyList(),
     val apkSha256: String? = null,
 ) {
-    /** 按优先级去重后的全部可尝试下载直链。 */
+    /** 按优先级去重后的全部可尝试下载直链，国内优先走 CNB，失败再回退 GitHub 官方。 */
     val downloadUrls: List<String>
-        get() = (listOfNotNull(apkUrl) + fallbackApkUrls)
+        get() = (fallbackApkUrls + listOfNotNull(apkUrl))
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
@@ -75,13 +75,6 @@ object UpdateChecker {
         }
     }
 
-    /** 官方直连失败后可以从这些地址下载同一份 APK，仍使用官方摘要校验。 */
-    private val MIRROR_PREFIXES = listOf(
-        "https://gh-proxy.com/",
-        "https://cdn.gh-proxy.com/",
-        "https://gh.ddlc.top/",
-    )
-
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /** 官方元数据来自固定端点；正式版页面的跳转地址由调用方核对。 */
@@ -96,9 +89,7 @@ object UpdateChecker {
 
     fun downloadCandidates(url: String): List<String> {
         val clean = url.trim()
-        if (clean.isEmpty()) return emptyList()
-        if (!clean.startsWith("$RELEASES_PAGE/download/")) return listOf(clean)
-        return listOf(clean) + MIRROR_PREFIXES.map { it + clean }
+        return if (clean.isEmpty()) emptyList() else listOf(clean)
     }
 
     /** 展开官方直连和备用下载地址并去重。 */

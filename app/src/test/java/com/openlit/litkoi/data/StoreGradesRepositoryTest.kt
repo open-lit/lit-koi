@@ -11,11 +11,13 @@ import com.openlit.litkoi.core.model.Grades
 import com.openlit.litkoi.core.model.Snapshot
 import com.openlit.litkoi.core.model.TimetableData
 import com.openlit.litkoi.core.model.User
+import com.openlit.litkoi.testStore
 import java.io.BufferedInputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -34,7 +36,7 @@ import org.robolectric.annotation.Config
 class StoreGradesRepositoryTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
-    private val store by lazy { Store(context) }
+    private val store by lazy { testStore(context) }
 
     @Before
     fun clear() {
@@ -98,7 +100,7 @@ class StoreGradesRepositoryTest {
                 fetchExtraGrades = { DataService.ExtraGrades(rows = listOf(extraRow)) },
                 apiFactory = { cookie -> LitApi(cookie, baseUrl) },
             )
-            kotlinx.coroutines.runBlocking { repository.refresh() }
+            runBlocking { repository.refresh() }
             val items = repository.state.value.grades?.terms?.single()?.items.orEmpty()
             assertEquals(2, items.size)
             assertEquals(76.0, items.first { it.course == "Java程序设计" }.score)
@@ -124,7 +126,7 @@ class StoreGradesRepositoryTest {
                 },
                 apiFactory = { cookie -> LitApi(cookie, baseUrl) },
             )
-            kotlinx.coroutines.runBlocking { repository.refresh() }
+            runBlocking { repository.refresh() }
             val item = repository.state.value.grades?.terms?.single()?.items?.single()
             assertEquals("编译原理", item?.course)
             assertEquals("良好", item?.scoreText)
@@ -132,7 +134,37 @@ class StoreGradesRepositoryTest {
         }
     }
 
-    private fun withGradeServer(body: String, block: (baseUrl: String) -> Unit) {
+    @Test
+    fun `正式成绩请求失败时保留界面与本地缓存的成绩`() {
+        writeGrades()
+        store.session.cookie = "JSESSIONID=ok"
+        val cached = store.readSnapshot()?.data?.grades
+        assertNotNull(cached)
+        val extraRow = Json.parseToJsonElement(
+            """{"cjdm":"2","xnxqmc":"2026-2027-1","kcmc":"编译原理","xf":3,"zcj":"良好","isactive":"1"}""",
+        ).jsonObject
+        withGradeServer("{}", status = "500 Internal Server Error") { baseUrl ->
+            val repository = StoreGradesRepository(
+                store = store,
+                fetchExtraGrades = {
+                    DataService.ExtraGrades(rows = listOf(extraRow), user = User("张三", "B2401"))
+                },
+                apiFactory = { cookie -> LitApi(cookie, baseUrl) },
+            )
+
+            runBlocking { repository.refresh() }
+
+            assertNotNull(repository.state.value.error)
+            assertEquals(cached, repository.state.value.grades)
+            assertEquals(cached, store.readSnapshot()?.data?.grades)
+        }
+    }
+
+    private fun withGradeServer(
+        body: String,
+        status: String = "200 OK",
+        block: (baseUrl: String) -> Unit,
+    ) {
         val running = AtomicBoolean(true)
         val server = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
         val worker = thread(isDaemon = true) {
@@ -165,7 +197,7 @@ class StoreGradesRepositoryTest {
                     if (contentLength > 0) input.readNBytes(contentLength)
                     val payload = body.toByteArray(Charsets.UTF_8)
                     val header = (
-                        "HTTP/1.1 200 OK\r\n" +
+                        "HTTP/1.1 $status\r\n" +
                             "Content-Type: application/json; charset=UTF-8\r\n" +
                             "Content-Length: ${payload.size}\r\n" +
                             "Connection: close\r\n\r\n"
