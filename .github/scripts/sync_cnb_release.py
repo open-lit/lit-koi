@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -38,6 +39,28 @@ def sanitize(text: str, token: str) -> str:
     return text.replace(token, "***") if token else text
 
 
+def ensure_cnb_url(url: str) -> str:
+    parsed = urllib.parse.urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https":
+        raise RuntimeError(f"CNB 返回的地址不是 https：{host or '<empty>'}")
+    if not (host == "cnb.cool" or host.endswith(".cnb.cool")):
+        raise RuntimeError(f"CNB 返回的地址域名不在 cnb.cool：{host or '<empty>'}")
+    if parsed.username is not None or parsed.password is not None:
+        raise RuntimeError("CNB 返回的地址不能包含用户信息")
+    if parsed.port not in (None, 443):
+        raise RuntimeError(f"CNB 返回的地址端口无效：{parsed.port}")
+    return url
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_API_OPENER = urllib.request.build_opener(_NoRedirectHandler())
+
+
 def parse_json(text: str):
     return json.loads(text) if text.strip() else None
 
@@ -58,7 +81,11 @@ def api_request(
     headers: dict[str, str] | None = None,
     timeout: int = 120,
 ) -> tuple[int, object]:
-    url = url_or_path if url_or_path.startswith("http") else f"{API_BASE}{url_or_path}"
+    if url_or_path.startswith("http"):
+        url = ensure_cnb_url(url_or_path)
+    else:
+        path = url_or_path if url_or_path.startswith("/") else f"/{url_or_path}"
+        url = ensure_cnb_url(f"{API_BASE}{path}")
     req_headers = {
         "Accept": "application/vnd.cnb.api+json",
         "Authorization": f"Bearer {token}",
@@ -72,7 +99,7 @@ def api_request(
         req_headers["Content-Type"] = "application/json; charset=utf-8"
     req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _API_OPENER.open(req, timeout=timeout) as resp:
             status = resp.status
             body = resp.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as err:
@@ -252,6 +279,11 @@ def upload_asset(repo: str, release_id: str, apk_path: Path, token: str) -> None
     verify_url = str(data.get("verify_url") or "")
     if not upload_url or not verify_url:
         raise RuntimeError("CNB 上传地址响应缺少 upload_url / verify_url")
+    upload_url = ensure_cnb_url(upload_url)
+    if verify_url.startswith("http"):
+        verify_url = ensure_cnb_url(verify_url)
+    elif not verify_url.startswith("/"):
+        raise RuntimeError("CNB 返回的 verify_url 格式无效")
 
     try:
         file_bytes = apk_path.read_bytes()
@@ -271,9 +303,7 @@ def upload_asset(repo: str, release_id: str, apk_path: Path, token: str) -> None
             resp.read()
         print(f"已上传 {apk_path.name}（{size} 字节）")
 
-        confirm_url = verify_url
-        if not confirm_url.startswith("http"):
-            confirm_url = f"{API_BASE}{confirm_url}" if confirm_url.startswith("/") else f"{API_BASE}/{confirm_url}"
+        confirm_url = verify_url if verify_url.startswith("http") else f"{API_BASE}{verify_url}"
         c_status, c_data = api_request("POST", confirm_url, token, None, timeout=120)
         if c_status not in (200, 201, 204):
             raise RuntimeError(
@@ -286,24 +316,64 @@ def upload_asset(repo: str, release_id: str, apk_path: Path, token: str) -> None
         raise
 
 
-def verify_asset(repo: str, release_id: str, apk_path: Path, token: str) -> None:
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fp:
+        while True:
+            chunk = fp.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def remote_sha256(url: str, timeout: int = 120) -> str:
+    ensure_cnb_url(url)
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    digest = hashlib.sha256()
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"下载 CNB 附件失败：HTTP {resp.status}")
+        while True:
+            chunk = resp.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_asset(repo: str, release_id: str, tag: str, apk_path: Path, token: str) -> None:
     status, data = api_json("GET", f"/{repo}/-/releases/{release_id}", token, timeout=60)
     if status != 200 or not isinstance(data, dict):
-        print(f"警告：校验 CNB 附件时读取 Release 失败（HTTP {status}）", file=sys.stderr)
-        return
+        raise RuntimeError(f"校验 CNB 附件时读取 Release 失败：HTTP {status}")
     assets = data.get("assets") or []
-    expected = apk_path.stat().st_size
+    expected_size = apk_path.stat().st_size
+    expected_sha = file_sha256(apk_path)
+    found = False
     for asset in assets:
         if not isinstance(asset, dict):
             continue
         if asset.get("name") != apk_path.name:
             continue
+        found = True
         raw_size = asset.get("size")
-        if raw_size is None or int(raw_size) == expected:
-            print(f"已校验 CNB 附件：{apk_path.name}")
-            return
-        raise RuntimeError(f"CNB 附件大小不一致：{raw_size} != {expected}")
-    raise RuntimeError(f"CNB Release 附件列表中未找到 {apk_path.name}")
+        if raw_size is not None and int(raw_size) != expected_size:
+            raise RuntimeError(f"CNB 附件大小不一致：{raw_size} != {expected_size}")
+        if asset.get("sha256"):
+            remote_meta = str(asset["sha256"]).strip().lower().removeprefix("sha256:")
+            if remote_meta != expected_sha:
+                raise RuntimeError("CNB 附件 SHA-256 与本地文件不一致")
+        break
+    if not found:
+        raise RuntimeError(f"CNB Release 附件列表中未找到 {apk_path.name}")
+    download_url = (
+        f"{WEB_BASE}/{repo}/-/releases/download/"
+        f"{urllib.parse.quote(tag, safe='')}/{urllib.parse.quote(apk_path.name, safe='')}"
+    )
+    actual_remote = remote_sha256(download_url)
+    if actual_remote != expected_sha:
+        raise RuntimeError("CNB 附件内容 SHA-256 与本地文件不一致")
+    print(f"已校验 CNB 附件 SHA-256：{apk_path.name}")
 
 
 def main() -> int:
@@ -340,7 +410,7 @@ def main() -> int:
             repo, tag, notes_text, commitish, prerelease, token
         )
         upload_asset(repo, release_id, apk_path, token)
-        verify_asset(repo, release_id, apk_path, token)
+        verify_asset(repo, release_id, tag, apk_path, token)
     except Exception as exc:
         print(sanitize(str(exc), token), file=sys.stderr)
         return 1

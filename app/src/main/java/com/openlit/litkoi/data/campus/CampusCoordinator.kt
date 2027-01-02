@@ -40,7 +40,7 @@ class CampusCoordinator(
     //force = true 是有意的：熔断之后 TGC 通常已经不可用，不强制就会走 「复用现有会话」那条捷径，返回成功却什么也没做。
     fun retryAutoLogin() {
         if (sso.ui.value.testBusy) return
-        if (!store.session.secrets.has(SecretStore.Scope.Sso)) {
+        if (!store.preference.rememberSsoPassword || !store.session.secrets.has(SecretStore.Scope.Sso)) {
             events.toast("请先保存统一身份账号密码")
             return
         }
@@ -140,6 +140,7 @@ class CampusCoordinator(
         WebSession.clear()
         CasAutoAuth.clearAutoBlockState(store, clearOkGap = true)
         store.session.secrets.forget(SecretStore.Scope.Sso)
+        store.preference.rememberSsoPassword = false
         store.preference.autoCardRefreshOn = false
         sso.reset()
         events.toast(message)

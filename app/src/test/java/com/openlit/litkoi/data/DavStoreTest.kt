@@ -1,5 +1,7 @@
 package com.openlit.litkoi.data
 
+import com.openlit.litkoi.testStore
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.openlit.litkoi.core.data.campus.ZhydService
@@ -38,29 +40,29 @@ class DavStoreTest {
     @Before
     fun clear() {
         prefs.edit().clear().commit()
-        Store(context).clearAll()
+        testStore(context).clearAll()
     }
 
     @Test
     fun `离线删考试后重启 旧网盘记录不会重新出现`() {
-        val store = Store(context)
+        val store = testStore(context)
         val exam = Exam("2026-12-21", "09:00", "10:00", "高数", "A101", manual = true, id = "m1")
         assertTrue(store.writeManualExams(listOf(exam)))
         val stale = store.readExamRecords()
         assertTrue(store.writeManualExams(emptyList()))
 
-        val restarted = Store(context)
+        val restarted = testStore(context)
         restarted.mergeExamRecords(stale)
         assertTrue(restarted.readManualExams().isEmpty())
         val deletion = restarted.readExamRecords().getValue("id:m1")
         val newer = RecordSync.seed(ExamRecords.values(listOf(exam.copy(place = "B203"))), deletion.changedAt + 1)
         assertTrue(restarted.mergeExamRecords(newer))
-        assertEquals("B203", Store(context).readManualExams().single().place)
+        assertEquals("B203", testStore(context).readManualExams().single().place)
     }
 
     @Test
     fun `设置写入分别记时间且导入不会重记本机未改的设置`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.preference.themeMode = "Dark"
         val theme = store.preference.readPrefRecords().getValue("themeMode")
         store.preference.nickname = "小罗"
@@ -70,7 +72,7 @@ class DavStoreTest {
 
         val cloud = RecordSync.seed(mapOf("nickname" to JsonPrimitive("")), nickname.changedAt + 1)
         assertTrue(store.preference.mergePrefRecords(cloud))
-        val restarted = Store(context).preference
+        val restarted = testStore(context).preference
         assertEquals("Dark", restarted.themeMode)
         assertEquals("", restarted.nickname)
         assertEquals(theme, restarted.readPrefRecords().getValue("themeMode"))
@@ -79,7 +81,7 @@ class DavStoreTest {
 
     @Test
     fun `默认指向坚果云`() {
-        val store = Store(context)
+        val store = testStore(context)
         assertEquals(WebDav.JIANGUOYUN_URL, store.preference.davServer)
         assertEquals("/luolit", store.preference.davDirectory)
         assertFalse("默认没有密码", store.preference.davHasPassword)
@@ -88,7 +90,7 @@ class DavStoreTest {
 
     @Test
     fun `三个通道各有独立的基线`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.preference.davExamsHash = "exams-hash"
         store.preference.davPrefsHash = "prefs-hash"
         store.preference.davTimetableHash = "table-hash"
@@ -105,7 +107,7 @@ class DavStoreTest {
 
     @Test
     fun `清掉网盘配置时基线一起清`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.preference.davExamsHash = "e"
         store.preference.davPrefsHash = "p"
         store.preference.davTimetableHash = "t"
@@ -118,7 +120,7 @@ class DavStoreTest {
 
     @Test
     fun `清掉网盘配置时已执行的覆盖指令一起清`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.preference.davExamsCoverDone = "cover-e"
         store.preference.davPrefsCoverDone = "cover-p"
         store.preference.davTimetableCoverDone = "cover-t"
@@ -136,7 +138,7 @@ class DavStoreTest {
 
     @Test
     fun `覆盖指令编号按通道分开记`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.preference.setDavCoverDone(SyncChannel.Exams.key, "exams-cover")
 
         assertEquals("exams-cover", store.preference.davCoverDone(SyncChannel.Exams.key))
@@ -149,7 +151,7 @@ class DavStoreTest {
         //这里显式跳过，而不是让「加密不可用」伪装成「加密没做对」，真机上的加密
         //由 @RequiresApi 之外的实际 Keystore 保证，Robolectric 本来就不模拟它。
         org.junit.Assume.assumeTrue("Robolectric 没有可用的 AndroidKeyStore", SyncSecret.available())
-        val store = Store(context)
+        val store = testStore(context)
         store.preference.davPassword = "abcd-efgh-ijkl-mnop"
 
         val raw = prefs.all["davPassword"] as String
@@ -161,7 +163,7 @@ class DavStoreTest {
 
     @Test
     fun `空密码表示未配置`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.preference.davPassword = ""
         assertFalse(store.preference.davHasPassword)
         assertEquals("", store.preference.davPassword)
@@ -169,14 +171,14 @@ class DavStoreTest {
 
     @Test
     fun `退出登录不清网盘配置`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.preference.davUser = "a@b.com"
         store.preference.davDirectory = "/mine"
         store.session.cookie = "JSESSIONID=JW"
 
         store.clearAll()
 
-        val again = Store(context)
+        val again = testStore(context)
         assertEquals("网盘配置属于设备，不属于教务账号", "a@b.com", again.preference.davUser)
         assertEquals("/mine", again.preference.davDirectory)
         assertEquals("", again.session.cookie)
@@ -184,7 +186,7 @@ class DavStoreTest {
 
     @Test
     fun `偏好导出与导入往返`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.preference.themeMode = "Dark"
         store.preference.dynamicColor = false
         store.preference.nameMode = "nick"
@@ -195,9 +197,9 @@ class DavStoreTest {
         val exported = store.preference.exportPrefs()
 
         prefs.edit().clear().commit()
-        Store(context).preference.importPrefs(exported)
+        testStore(context).preference.importPrefs(exported)
 
-        val restored = Store(context).preference.exportPrefs()
+        val restored = testStore(context).preference.exportPrefs()
         with(restored) {
             assertEquals("Dark", themeMode)
             assertEquals("off", dynamicColor)
@@ -209,20 +211,20 @@ class DavStoreTest {
 
     @Test
     fun `导入时缺项不覆盖本机设置`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.preference.themeMode = "Light"
         store.preference.dynamicColor = true
 
         store.preference.importPrefs(SyncPrefs(themeMode = "", dynamicColor = "off"))
 
-        val after = Store(context)
+        val after = testStore(context)
         assertEquals("空串表示这份包没带，不该把本机设置清空", "Light", after.preference.themeMode)
         assertTrue("带上来的字段照旧生效", !after.preference.dynamicColor)
     }
 
     @Test
     fun `偏好写入会推进 prefAt`() {
-        val store = Store(context)
+        val store = testStore(context)
         val before = store.preference.prefAt
         Thread.sleep(5)
         store.preference.importPrefs(SyncPrefs(themeMode = "Dark"))
@@ -245,7 +247,7 @@ class DavStoreTest {
 
     @Test
     fun `余额可导出但不能带出 cookie`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.session.cardCookie = "JSESSIONID=CARD"
         store.cardBalance = "10.62"
         store.cardName = "李小明"
@@ -256,15 +258,15 @@ class DavStoreTest {
 
         //导入余额不能把登录态一起带进来（另一台设备上这里本就没有 cookie）
         prefs.edit().clear().commit()
-        Store(context).importCard(card)
-        val after = Store(context)
+        testStore(context).importCard(card)
+        val after = testStore(context)
         assertEquals("10.62", after.cardBalance)
         assertFalse(after.session.cardBound)
     }
 
     @Test
     fun `新增的外观提醒自动刷新与清空隐藏卡片都能完整往返`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.preference.glassEffect = false
         store.preference.scheduleViewMode = "day"
         store.preference.classReminderOn = true
@@ -283,7 +285,7 @@ class DavStoreTest {
         assertTrue("显式清空昵称要带标记位", exported.hasNickname)
 
         prefs.edit().clear().commit()
-        val target = Store(context)
+        val target = testStore(context)
         target.preference.overviewHidden = "Card,Power"
         target.preference.nickname = "旧昵称"
         target.preference.glassEffect = true
@@ -291,7 +293,7 @@ class DavStoreTest {
 
         target.preference.importPrefs(exported)
 
-        val after = Store(context).preference
+        val after = testStore(context).preference
         assertFalse("液态玻璃关闭应同步过来", after.glassEffect)
         assertEquals("课表视图只存本机，不随偏好包同步", "week", after.scheduleViewMode)
         assertTrue(after.classReminderOn)
@@ -308,14 +310,14 @@ class DavStoreTest {
 
     @Test
     fun `旧包里的 Grid 课表视图和缺失空串不会污染本机偏好`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.preference.scheduleViewMode = "day"
         store.preference.overviewHidden = "Power"
         store.preference.nickname = "小洛"
 
         store.preference.importPrefs(SyncPrefs(themeMode = "Dark"))
 
-        val after = Store(context).preference
+        val after = testStore(context).preference
         assertEquals("Dark", after.themeMode)
         assertEquals("课表视图不属于同步偏好，本机选择保持不变", "day", after.scheduleViewMode)
         assertEquals("旧包没带 hasOverviewHidden 不得清空本机隐藏列表", "Power", after.overviewHidden)
@@ -324,7 +326,7 @@ class DavStoreTest {
 
     @Test
     fun `电费澡堂查寝缓存可往返导入导出且绝不带出 cookie`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.session.zhydCookie = "JSESSIONID=ZHYD"
         store.session.xsfwCookie = "JSESSIONID=XSFW"
         store.session.attendanceCookie = "JSESSIONID=ATT"
@@ -355,9 +357,9 @@ class DavStoreTest {
         assertFalse(checkin.toString().contains("JSESSIONID"))
 
         prefs.edit().clear().commit()
-        Store(context).clearAll()
+        testStore(context).clearAll()
 
-        val target = Store(context)
+        val target = testStore(context)
         target.importPower(power)
         target.importBath(bath)
         target.importCheckin(checkin)

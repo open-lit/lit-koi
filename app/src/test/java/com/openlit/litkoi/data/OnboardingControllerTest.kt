@@ -1,5 +1,7 @@
 package com.openlit.litkoi.data
 
+import com.openlit.litkoi.testStore
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.openlit.litkoi.core.model.Snapshot
@@ -32,13 +34,13 @@ class OnboardingControllerTest {
     fun clearAll() {
         prefs.edit().clear().commit()
         secretPrefs.edit().clear().commit()
-        Store(context).clearAll()
+        testStore(context).clearAll()
         prefs.edit().clear().commit()
     }
 
     @Test
     fun `全新安装先初始化外观控制器后仍从欢迎页开始引导`() {
-        val store = Store(context)
+        val store = testStore(context)
         AppearanceController(store, systemDark = false)
 
         val controller = OnboardingController(store)
@@ -49,7 +51,7 @@ class OnboardingControllerTest {
 
     @Test
     fun `中途退出重进从上一步继续 即使中途已经登了学校账号也不会误判跳过`() {
-        val store = Store(context)
+        val store = testStore(context)
         val first = OnboardingController(store)
         first.next()
         first.next()
@@ -57,7 +59,7 @@ class OnboardingControllerTest {
         store.session.cookie = "JSESSIONID=EDU_NEW"
         store.writeSnapshot(Snapshot(TimetableData(term = Term("202601", "2026春"))))
 
-        val resumed = OnboardingController(Store(context))
+        val resumed = OnboardingController(testStore(context))
         assertFalse("未点开始使用不能标完成", resumed.ui.value.completed)
         assertEquals("应停在第 3 页连接账号继续", 2, resumed.ui.value.step)
         assertTrue("已跳过的坚果云状态应保留", resumed.ui.value.cloudSkipped)
@@ -65,7 +67,7 @@ class OnboardingControllerTest {
 
     @Test
     fun `点开始使用完成后 账号过期退出登录和完全退出都不会重弹引导`() {
-        val store = Store(context)
+        val store = testStore(context)
         val container = AppContainer(store)
         val vm = TaskViewModel(container)
 
@@ -83,13 +85,13 @@ class OnboardingControllerTest {
         vm.logoutSso()
         vm.fullLogout()
 
-        val relaunched = OnboardingController(Store(context))
+        val relaunched = OnboardingController(testStore(context))
         assertTrue("完成后无论怎么退出或过期都不能重弹引导", relaunched.ui.value.completed)
     }
 
     @Test
     fun `旧版本已有使用记录覆盖升级后直接进首页`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.writeSnapshot(Snapshot(TimetableData(term = Term("202601", "2026春"))))
 
         val upgraded = OnboardingController(store)
@@ -99,7 +101,7 @@ class OnboardingControllerTest {
 
     @Test
     fun `旧版本仅存有本地自动登录凭证或失效会话也会直接跳过引导`() {
-        val store = Store(context)
+        val store = testStore(context)
         store.session.sessionExpired = true
 
         val upgraded = OnboardingController(store)

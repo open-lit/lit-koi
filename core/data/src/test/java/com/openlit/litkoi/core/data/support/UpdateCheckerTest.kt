@@ -283,8 +283,8 @@ class UpdateCheckerTest {
         assertEquals("GitHub 说明", merged?.notes)
         assertEquals(
             listOf(
-                github.apkUrl!!,
                 "https://cnb.cool/open-lit-org/lit-koi/-/releases/download/v2.5.7/app-release.apk",
+                github.apkUrl!!,
             ),
             merged?.downloadUrls,
         )
@@ -300,8 +300,8 @@ class UpdateCheckerTest {
         val merged = UpdateChecker.resolveLatest(fetchGithub = { github })
         assertEquals(
             listOf(
-                github.apkUrl!!,
                 "https://cnb.cool/open-lit-org/lit-koi/-/releases/download/v3.0.0-beta.1/app-release.apk",
+                github.apkUrl!!,
             ),
             merged?.downloadUrls,
         )
@@ -327,23 +327,20 @@ class UpdateCheckerTest {
 
 
     @Test
-    fun `github 下载链接由官方直连优先`() {
+    fun `github 下载链接不再拼接第三方镜像`() {
         val raw = "https://github.com/open-lit/lit-koi/releases/download/v2.5.6/app-release.apk"
         val candidates = UpdateChecker.downloadCandidates(raw)
-        assertTrue(candidates.size >= 2)
-        assertEquals(raw, candidates.first())
-        assertTrue(candidates.drop(1).all { it.startsWith("https://") && it.endsWith(raw) })
+        assertEquals(listOf(raw), candidates)
+        assertTrue(candidates.none { it.contains("gh-proxy") })
     }
 
     @Test
-    fun `下载候选保留 GitHub 直链优先并包含 CNB 镜像`() {
+    fun `下载候选只保留 GitHub 官方与 CNB 镜像`() {
         val cnb = "https://cnb.cool/open-lit-org/lit-koi/-/releases/download/v2.5.8/app-release.apk"
         val github = "https://github.com/open-lit/lit-koi/releases/download/v2.5.8/app-release.apk"
         val expanded = UpdateChecker.expandDownloadCandidates(listOf(github, cnb))
-        assertEquals(github, expanded.first())
-        assertEquals(cnb, expanded.last())
-        assertTrue(expanded.size >= 3)
-        assertTrue(expanded.subList(1, expanded.lastIndex).all { it.endsWith(github) && it != github })
+        assertEquals(listOf(github, cnb), expanded)
+        assertTrue(expanded.none { it.contains("gh-proxy") })
     }
 
     @Test

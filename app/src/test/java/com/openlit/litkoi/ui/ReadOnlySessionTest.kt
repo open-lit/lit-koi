@@ -1,5 +1,7 @@
 package com.openlit.litkoi.ui
 
+import com.openlit.litkoi.testStore
+
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.openlit.litkoi.data.AppContainer
@@ -41,7 +43,7 @@ import org.robolectric.annotation.Config
 class ReadOnlySessionTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
-    private val store by lazy { Store(context) }
+    private val store by lazy { testStore(context) }
 
     private val container by lazy { AppContainer(store) }
 
@@ -145,7 +147,7 @@ class ReadOnlySessionTest {
         assertTrue(edu.ui.value.readOnly)
         assertEquals("教务请求超时", edu.ui.value.error)
         assertEquals(before, store.dataAt)
-        assertEquals(table.weeks, Store(context).readSnapshot()?.data?.weeks)
+        assertEquals(table.weeks, testStore(context).readSnapshot()?.data?.weeks)
 
         val reopened = controller(this) { throw ApiException(false, "教务请求超时") }
         reopened.restore()

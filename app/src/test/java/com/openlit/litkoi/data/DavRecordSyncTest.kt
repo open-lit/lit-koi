@@ -1,5 +1,7 @@
 package com.openlit.litkoi.data
 
+import com.openlit.litkoi.testStore
+
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
@@ -30,7 +32,7 @@ class DavRecordSyncTest {
     @Test
     fun `首次迁移遇到另一台设备抢先上传会重试 且离线删除能传到云端`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = Store(context)
+        val store = testStore(context)
         store.clearAll()
         val channel = SyncChannel.Exams
         fun exam(id: String) = Exam("2026-12-22", "09:00", "10:00", id, "A103", manual = true, id = id)

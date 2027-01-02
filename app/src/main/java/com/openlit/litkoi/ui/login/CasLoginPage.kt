@@ -60,7 +60,7 @@ fun CasLoginPage(
     val scheme = MochiTheme.colorScheme
     var account by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var rememberPassword by remember { mutableStateOf(false) }
+    var rememberPassword by remember { mutableStateOf(container.store.preference.rememberSsoPassword) }
     var dynamicCode by remember { mutableStateOf("") }
     var submittedAccount by remember { mutableStateOf("") }
     var submittedPassword by remember { mutableStateOf("") }
@@ -73,6 +73,7 @@ fun CasLoginPage(
     val state by controller.state.collectAsState()
 
     LaunchedEffect(Unit) {
+        if (!container.store.preference.rememberSsoPassword) return@LaunchedEffect
         val creds = withContext(Dispatchers.IO) {
             runCatching { container.store.session.secrets.load(SecretStore.Scope.Sso) }.getOrNull()
         }
@@ -98,6 +99,7 @@ fun CasLoginPage(
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
                     container.store.applyCampusSession(session, manual = true)
+                    container.store.preference.rememberSsoPassword = rememberPassword
                     val secrets = container.store.session.secrets
                     if (rememberPassword && submittedAccount.isNotBlank()) {
                         secrets.remember(SecretStore.Scope.Sso, submittedAccount, submittedPassword)
@@ -165,7 +167,10 @@ fun CasLoginPage(
                         trailing = {
                             MochiSwitch(
                                 checked = rememberPassword,
-                                onCheckedChange = { rememberPassword = it },
+                                onCheckedChange = {
+                                    rememberPassword = it
+                                    container.store.preference.rememberSsoPassword = it
+                                },
                                 enabled = !busy,
                             )
                         },

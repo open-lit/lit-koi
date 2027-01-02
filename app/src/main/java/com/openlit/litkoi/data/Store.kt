@@ -11,6 +11,7 @@ import com.openlit.litkoi.core.data.campus.ZhydService
 import com.openlit.litkoi.core.data.jw.AuthLog
 import com.openlit.litkoi.core.data.net.ApiException
 import com.openlit.litkoi.core.data.pref.PreferenceStore
+import com.openlit.litkoi.core.data.security.SyncSecret
 import com.openlit.litkoi.core.data.session.SessionStore
 import com.openlit.litkoi.core.data.sync.SyncBath
 import com.openlit.litkoi.core.data.sync.SyncCard
@@ -39,13 +40,17 @@ import kotlinx.serialization.json.JsonArray
 
 //三者共用同一个 SharedPreferences 文件，已有值无需迁移。
 //快照文件可能有几十 KB，用文件而不是 SharedPreferences，避免在主线程解析大字符串； 具体读写与统计重算由 :core:data 的 FileSnapshotStorage 负责。
-class Store(private val context: Context) {
+class Store(
+    private val context: Context,
+    sessionEncrypt: (String) -> String = SyncSecret::encrypt,
+    sessionDecrypt: (String) -> String = SyncSecret::decrypt,
+) {
 
     private val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     val preference = PreferenceStore(context)
 
-    val session = SessionStore(context)
+    val session = SessionStore(context, sessionEncrypt, sessionDecrypt)
 
     private val examFile = File(context.filesDir, "manual-exams.json")
     private val examRecordFile = File(context.filesDir, "manual-exams-v2.json")

@@ -6,15 +6,21 @@ object ScheduleWeeks {
 
     const val DEFAULT_COUNT: Int = 19
     const val HOLIDAY_WEEK_INDEX: Int = -1
+    const val MAX_WEEK: Int = 60
 
     fun pad(weeks: List<Week>, minWeeks: Int = DEFAULT_COUNT): List<Week> {
         if (weeks.isEmpty()) return emptyList()
-        val anchor = weeks.firstNotNullOfOrNull { week ->
+        val normalized = weeks.map { week ->
+            val clamped = week.no.coerceIn(1, MAX_WEEK)
+            if (clamped == week.no) week else week.copy(no = clamped)
+        }
+        val anchor = normalized.firstNotNullOfOrNull { week ->
             inferMonday(week)?.let { week.no to it }
         } ?: return weeks
         val (anchorNo, anchorMonday) = anchor
-        val byNo = weeks.associateBy { it.no }
-        val high = maxOf(minWeeks, byNo.keys.maxOrNull() ?: minWeeks)
+        val byNo = normalized.associateBy { it.no }
+        val cap = minWeeks.coerceIn(1, MAX_WEEK)
+        val high = maxOf(cap, byNo.keys.maxOrNull() ?: cap).coerceAtMost(MAX_WEEK)
         return (1..high).map { no ->
             val fallbackMonday = anchorMonday.plusWeeks((no - anchorNo).toLong())
             val existing = byNo[no]

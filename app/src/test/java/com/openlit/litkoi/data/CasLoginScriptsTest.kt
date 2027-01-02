@@ -22,11 +22,25 @@ class CasLoginScriptsTest {
     }
 
     @Test
-    fun `动态码脚本与探测脚本也携带 token`() {
+    fun `动态码脚本与探测脚本也携带 token 并校验主框架域名`() {
         val submit = CasLoginScripts.buildDynamicCodeScript("123456", "tok-456")
         assertTrue(submit.contains("var __litkoiToken = \"tok-456\";"))
         assertTrue(submit.contains("LitkoiCasBridge.onSubmitted(__litkoiToken)"))
+        assertTrue(submit.contains("if(window.top!==window.self) return;"))
+        assertTrue(submit.contains("location.protocol!=='https:'"))
+        assertTrue(submit.contains("location.hostname!=='ids.lit.edu.cn'"))
         val probe = CasLoginScripts.buildDynamicCodeProbeScript("tok-789")
         assertTrue(probe.contains("var __litkoiToken = \"tok-789\";"))
+        assertTrue(probe.contains("if(window.top!==window.self) return;"))
+        assertTrue(probe.contains("location.protocol!=='https:'"))
+        assertTrue(probe.contains("location.hostname!=='ids.lit.edu.cn'"))
+    }
+
+    @Test
+    fun `填表脚本只允许主框架 https CAS 域名`() {
+        val script = CasLoginScripts.buildCasScript("2024001", "pw", false, "tok-123")
+        assertTrue(script.contains("if(window.top!==window.self) return;"))
+        assertTrue(script.contains("location.protocol!=='https:'"))
+        assertTrue(script.contains("location.hostname!=='ids.lit.edu.cn'"))
     }
 }

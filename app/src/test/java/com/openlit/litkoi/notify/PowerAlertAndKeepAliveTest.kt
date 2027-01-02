@@ -1,5 +1,7 @@
 package com.openlit.litkoi.notify
 
+import com.openlit.litkoi.testStore
+
 import android.app.AlarmManager
 import android.app.job.JobScheduler
 import android.content.Context
@@ -26,7 +28,7 @@ import org.robolectric.annotation.Config
 class PowerAlertAndKeepAliveTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
-    private val store by lazy { Store(context) }
+    private val store by lazy { testStore(context) }
 
     @Before
     fun reset() {
