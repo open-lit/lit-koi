@@ -60,25 +60,25 @@ jobs:
 
       - name: 构建 release APK
         env:
-          KEYSTORE_BASE64: ${{ secrets.LITKOI_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.LITKOI_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.LITKOI_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.LITKOI_KEY_PASSWORD }}
+          LITKOI_KEYSTORE_BASE64: ${{ secrets.LITKOI_KEYSTORE_BASE64 }}
+          LITKOI_KEYSTORE_PASSWORD: ${{ secrets.LITKOI_KEYSTORE_PASSWORD }}
+          LITKOI_KEY_ALIAS: ${{ secrets.LITKOI_KEY_ALIAS }}
+          LITKOI_KEY_PASSWORD: ${{ secrets.LITKOI_KEY_PASSWORD }}
         run: |
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             missing=()
-            [ -z "$KEYSTORE_BASE64" ] && missing+=("LITKOI_KEYSTORE_BASE64")
-            [ -z "$KEYSTORE_PASSWORD" ] && missing+=("LITKOI_KEYSTORE_PASSWORD")
-            [ -z "$KEY_ALIAS" ] && missing+=("LITKOI_KEY_ALIAS")
-            [ -z "$KEY_PASSWORD" ] && missing+=("LITKOI_KEY_PASSWORD")
+            [ -z "$LITKOI_KEYSTORE_BASE64" ] && missing+=("LITKOI_KEYSTORE_BASE64")
+            [ -z "$LITKOI_KEYSTORE_PASSWORD" ] && missing+=("LITKOI_KEYSTORE_PASSWORD")
+            [ -z "$LITKOI_KEY_ALIAS" ] && missing+=("LITKOI_KEY_ALIAS")
+            [ -z "$LITKOI_KEY_PASSWORD" ] && missing+=("LITKOI_KEY_PASSWORD")
             if [ "${#missing[@]}" -gt 0 ]; then
               echo "::error::tag 发版缺少签名 Secrets：${missing[*]}"
               exit 1
             fi
           fi
-          if [ -n "$KEYSTORE_BASE64" ]; then
+          if [ -n "$LITKOI_KEYSTORE_BASE64" ]; then
             mkdir -p .ci-secrets
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > .ci-secrets/lit-koi.jks
+            printf '%s' "$LITKOI_KEYSTORE_BASE64" | base64 -d > .ci-secrets/lit-koi.jks
             export LITKOI_KEYSTORE_FILE="$PWD/.ci-secrets/lit-koi.jks"
           else
             echo "警告：未配置 LITKOI_KEYSTORE_BASE64，手动构建将产出未签名包"
