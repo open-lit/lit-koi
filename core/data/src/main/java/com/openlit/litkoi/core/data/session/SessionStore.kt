@@ -44,8 +44,20 @@ class SessionStore(context: Context) {
         get() = num(KEY_EDU_CACHE_PENDING, 0L) != 0L
         set(value) = commit { putLong(KEY_EDU_CACHE_PENDING, if (value) 1L else 0L) }
 
+    var eduAppToken: String
+        get() = secret(KEY_EDU_APP_TOKEN)
+        set(value) { writeSecret(KEY_EDU_APP_TOKEN, value) }
+
+    var eduAppCookie: String
+        get() = secret(KEY_EDU_APP_COOKIE)
+        set(value) { writeSecret(KEY_EDU_APP_COOKIE, value) }
+
+    fun clearEduAppSession() {
+        clearSecrets(listOf(KEY_EDU_APP_TOKEN, KEY_EDU_APP_COOKIE)) {}
+    }
+
     fun startEduSession(cookie: String) {
-        writeSecret(KEY_COOKIE, cookie) {
+        writeSecret(KEY_COOKIE, cookie, clearKeys = EDU_APP_KEYS) {
             putLong(KEY_EDU_CACHE_PENDING, 1L)
             putString(KEY_EDU_EVER_LOGGED_IN, "on")
             remove(KEY_EXPIRED)
@@ -60,7 +72,7 @@ class SessionStore(context: Context) {
     }
 
     fun expireEduSession() {
-        writeSecret(KEY_COOKIE, "") {
+        writeSecret(KEY_COOKIE, "", clearKeys = EDU_APP_KEYS) {
             putLong(KEY_EDU_CACHE_PENDING, 1L)
             putLong(KEY_EXPIRED, System.currentTimeMillis())
         }
@@ -129,7 +141,7 @@ class SessionStore(context: Context) {
 
 
     fun clearCookie() {
-        writeSecret(KEY_COOKIE, "") {
+        writeSecret(KEY_COOKIE, "", clearKeys = EDU_APP_KEYS) {
             remove(KEY_EXPIRED)
             remove(KEY_EDU_CACHE_PENDING)
             remove(KEY_EDU_EVER_LOGGED_IN)
@@ -153,7 +165,17 @@ class SessionStore(context: Context) {
     }
 
     fun clearAll() {
-        clearSecrets(listOf(KEY_COOKIE, KEY_CARD_COOKIE, KEY_XSFW_COOKIE, KEY_ATTENDANCE_COOKIE, KEY_ZHYD_COOKIE)) {
+        clearSecrets(
+            listOf(
+                KEY_COOKIE,
+                KEY_EDU_APP_TOKEN,
+                KEY_EDU_APP_COOKIE,
+                KEY_CARD_COOKIE,
+                KEY_XSFW_COOKIE,
+                KEY_ATTENDANCE_COOKIE,
+                KEY_ZHYD_COOKIE,
+            ),
+        ) {
             remove(KEY_EXPIRED)
             remove(KEY_EDU_CACHE_PENDING)
             remove(KEY_EDU_EVER_LOGGED_IN)
@@ -192,13 +214,19 @@ class SessionStore(context: Context) {
     private fun writeSecret(
         key: String,
         value: String,
+        clearKeys: List<String> = emptyList(),
         extra: SharedPreferences.Editor.() -> Unit = {},
     ) = synchronized(secretLock) {
         cache.remove(key)
+        clearKeys.forEach(cache::remove)
         val blob = if (value.isEmpty()) "" else SyncSecret.encrypt(value)
         commit {
             remove(key)
             remove(key + SUFFIX)
+            clearKeys.forEach {
+                remove(it)
+                remove(it + SUFFIX)
+            }
             if (blob.isNotEmpty()) putString(key + SUFFIX, blob)
             else if (value.isNotEmpty()) putString(key, value)
             extra()
@@ -233,6 +261,9 @@ class SessionStore(context: Context) {
         const val FILE = "litkb"
         const val SUFFIX = ".enc"
         const val KEY_COOKIE = "cookie"
+        const val KEY_EDU_APP_TOKEN = "eduAppToken"
+        const val KEY_EDU_APP_COOKIE = "eduAppCookie"
+        val EDU_APP_KEYS = listOf(KEY_EDU_APP_TOKEN, KEY_EDU_APP_COOKIE)
         const val KEY_EXPIRED = "sessionExpired"
         const val KEY_EDU_CACHE_PENDING = "eduCachePending"
         const val KEY_EDU_EVER_LOGGED_IN = "eduEverLoggedIn"

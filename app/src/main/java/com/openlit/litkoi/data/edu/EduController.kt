@@ -12,6 +12,7 @@ import com.openlit.litkoi.core.model.Snapshot
 import com.openlit.litkoi.data.AppEvents
 import com.openlit.litkoi.data.CasAutoAuth
 import com.openlit.litkoi.data.CasSso
+import com.openlit.litkoi.data.EduAppGradeSource
 import com.openlit.litkoi.data.SessionGate
 import com.openlit.litkoi.data.Store
 import com.openlit.litkoi.data.campus.CardController
@@ -53,7 +54,9 @@ class EduController(
     private val notify: NotifyController,
     private val auth: EduAuthController,
     private val fetchEdu: suspend (String) -> DataService.RefreshResult = { cookie ->
-        withContext(Dispatchers.IO) { DataService.build(cookie) }
+        withContext(Dispatchers.IO) {
+            DataService.build(cookie) { EduAppGradeSource(store).fetch(cookie) }
+        }
     },
 ) {
 

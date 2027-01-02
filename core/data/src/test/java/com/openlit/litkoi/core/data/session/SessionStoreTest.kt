@@ -135,4 +135,35 @@ class SessionStoreTest {
         background.clearCookie()
         assertEquals("", foreground.cookie)
     }
+
+    @Test
+    fun `eduAppToken 与 eduAppCookie 在重登失效退出与清库时一并清除`() {
+        val store = SessionStore(context)
+        store.eduAppToken = "tok-1"
+        store.eduAppCookie = "APP=c1"
+        assertEquals("tok-1", store.eduAppToken)
+        assertEquals("APP=c1", store.eduAppCookie)
+
+        store.startEduSession("JSESSIONID=new-1")
+        assertEquals("", store.eduAppToken)
+        assertEquals("", store.eduAppCookie)
+
+        store.eduAppToken = "tok-2"
+        store.eduAppCookie = "APP=c2"
+        store.expireEduSession()
+        assertEquals("", store.eduAppToken)
+        assertEquals("", store.eduAppCookie)
+
+        store.eduAppToken = "tok-3"
+        store.eduAppCookie = "APP=c3"
+        store.clearCookie()
+        assertEquals("", store.eduAppToken)
+        assertEquals("", store.eduAppCookie)
+
+        store.eduAppToken = "tok-4"
+        store.eduAppCookie = "APP=c4"
+        store.clearAll()
+        assertEquals("", store.eduAppToken)
+        assertEquals("", store.eduAppCookie)
+    }
 }

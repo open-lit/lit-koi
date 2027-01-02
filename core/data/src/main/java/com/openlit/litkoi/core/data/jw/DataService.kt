@@ -27,6 +27,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.JsonObject
+import com.openlit.litkoi.core.data.jw.AuthLog
 import com.openlit.litkoi.core.data.net.ApiException
 import com.openlit.litkoi.core.data.net.LitApi
 
@@ -38,6 +39,14 @@ object DataService {
     private const val EXAM_CONCURRENCY = 6
 
     fun anchorMonday(today: LocalDate): LocalDate = WeekAnchor.anchorMonday(today)
+
+    data class ExtraGrades(
+        val rows: List<JsonObject> = emptyList(),
+        val user: User = User(),
+        val resolveUser: (suspend () -> User)? = null,
+    )
+
+    data class MergedGrades(val grades: Grades, val user: User)
 
     data class RefreshResult(val snapshot: Snapshot, val refreshedExamTerms: Set<String>) {
         fun validate() {
@@ -61,7 +70,10 @@ object DataService {
         }
     }
 
-    suspend fun build(cookie: String): RefreshResult {
+    suspend fun build(
+        cookie: String,
+        extraGrades: suspend () -> ExtraGrades = { ExtraGrades() },
+    ): RefreshResult {
         val api = LitApi(cookie)
         if (!api.alive()) throw ApiException(true, "登录态已失效，请重新登录")
 
@@ -97,13 +109,13 @@ object DataService {
         val spanStart = if (span[0].isBefore(monday0)) span[0] else monday0
         val spanEnd = if (span[1].isAfter(monday0.plusDays(6))) span[1] else monday0.plusDays(6)
 
-        val (lessons, gradeRows, historyTerms) = coroutineScope {
+        val (lessons, mergedGrades, historyTerms) = coroutineScope {
             val lessonsAsync = async {
                 api.calendar(spanStart, spanEnd).mapNotNull { toLesson(it) }.sortedWith(
                     compareBy({ it.date }, { it.startSection }, { it.course })
                 )
             }
-            val gradesAsync = async { api.grades() }
+            val gradesAsync = async { fetchMergedGrades(api, extraGrades) }
             val termsAsync = async {
                 runCatching { api.terms(24) }
                     .onFailure { if (it.isAuthOrCancel()) throw it }
@@ -141,7 +153,7 @@ object DataService {
             today = today.toString(),
             span = Span(spanStart.toString(), spanEnd.toString()),
             weeks = weeks,
-            grades = buildGrades(gradeRows),
+            grades = mergedGrades.grades,
             exams = examsByTerm.values.flatten().distinctBy { listOf(it.date, it.startTime, it.course) }.sortedWith(
                 compareBy({ it.date }, { it.startMinute }, { it.course })
             ),
@@ -149,8 +161,7 @@ object DataService {
             source = "app",
         )
 
-        val user = gradeOwner(gradeRows)
-        return RefreshResult(Snapshot(data, user), examsByTerm.keys)
+        return RefreshResult(Snapshot(data, mergedGrades.user), examsByTerm.keys)
     }
 
     fun gradeOwner(rows: List<JsonObject>): User = rows.firstNotNullOfOrNull { row ->
@@ -336,22 +347,120 @@ object DataService {
     }
 
 
-    fun buildGrades(rows: List<JsonObject>): Grades {
-        val terms = sortedMapOf<String, MutableList<JsonObject>>(compareByDescending { it })
-        for (row in rows) {
-            if (LitApi.str(row, "kcmc").isBlank()) continue
-            val name = LitApi.str(row, "xnxqmc").ifBlank { "未知学期" }
-            terms.getOrPut(name) { mutableListOf() }.add(row)
+    suspend fun fetchMergedGrades(
+        api: LitApi,
+        extraGrades: suspend () -> ExtraGrades = { ExtraGrades() },
+    ): MergedGrades {
+        val (primaryResult, extraResult) = coroutineScope {
+            val primaryAsync = async { runCatching { api.grades() } }
+            val extraAsync = async { runCatching { extraGrades() } }
+            primaryAsync.await() to extraAsync.await()
+        }
+        val primaryError = primaryResult.exceptionOrNull()?.also {
+            if (it.isAuthOrCancel()) throw it
+        }
+        val primaryRows = primaryResult.getOrDefault(emptyList())
+        val extra = extraResult.getOrElse { error ->
+            if (error is CancellationException) throw error
+            AuthLog.record("EduAppGrades", "extra failed msg=${error.message}")
+            ExtraGrades()
+        }
+        val mergedRows = mergeGradeRows(primaryRows, extra.rows)
+        AuthLog.record(
+            "EduAppGrades",
+            "merge primary=${primaryRows.size} extra=${extra.rows.size} merged=${mergedRows.size}",
+        )
+        if (mergedRows.isEmpty() && primaryError != null) throw primaryError
+
+        fun User.isComplete(): Boolean = name.isNotBlank() && id.isNotBlank()
+        var user = gradeOwner(primaryRows).takeIf { it.isComplete() }
+            ?: gradeOwner(extra.rows).takeIf { it.isComplete() }
+            ?: extra.user.takeIf { it.isComplete() }
+            ?: User()
+        if (!user.isComplete() && mergedRows.isNotEmpty() && extra.resolveUser != null) {
+            user = runCatching { extra.resolveUser.invoke() }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()
+                ?.takeIf { it.isComplete() }
+                ?: user
+        }
+        return MergedGrades(buildGrades(mergedRows), user)
+    }
+
+    fun mergeGradeRows(primary: List<JsonObject>, extra: List<JsonObject>): List<JsonObject> {
+        fun termNameOf(row: JsonObject): String =
+            LitApi.str(row, "xnxqmc").ifBlank { LitApi.str(row, "xnxqdm") }
+
+        fun courseKeyOf(row: JsonObject): Pair<String, String> =
+            TermCode.key(termNameOf(row)) to LitApi.str(row, "kcmc").trim()
+
+        fun preferExtra(candidate: JsonObject, existing: JsonObject): Boolean {
+            val candidateActive = LitApi.str(candidate, "isactive") == "1"
+            val existingActive = LitApi.str(existing, "isactive") == "1"
+            if (candidateActive != existingActive) return candidateActive
+            val candidateId = LitApi.str(candidate, "cjdm").toLongOrNull()
+            val existingId = LitApi.str(existing, "cjdm").toLongOrNull()
+            return candidateId != null && existingId != null && candidateId > existingId
         }
 
-        val termList = terms.map { (name, list) ->
+        val validPrimary = primary.filter { LitApi.str(it, "kcmc").isNotBlank() }
+        val primaryCjdm = validPrimary.mapNotNull { LitApi.str(it, "cjdm").takeIf(String::isNotBlank) }.toHashSet()
+        val primaryKeys = validPrimary.map(::courseKeyOf).toHashSet()
+
+        val seenExtraCjdm = HashSet<String>()
+        val extraByKey = LinkedHashMap<Pair<String, String>, JsonObject>()
+        for (row in extra) {
+            if (LitApi.str(row, "kcmc").isBlank()) continue
+            val cjdm = LitApi.str(row, "cjdm")
+            if (cjdm.isNotBlank() && cjdm in primaryCjdm) continue
+            val key = courseKeyOf(row)
+            if (key in primaryKeys) continue
+            if (cjdm.isNotBlank() && !seenExtraCjdm.add(cjdm)) continue
+            val existing = extraByKey[key]
+            if (existing == null || preferExtra(row, existing)) {
+                extraByKey[key] = row
+            }
+        }
+        return validPrimary + extraByKey.values
+    }
+
+    private fun termOrder(key: String): Long {
+        val match = Regex("(\\d{4})-(\\d{4})-S([12])").matchEntire(key) ?: return Long.MIN_VALUE
+        val (year, _, half) = match.destructured
+        return year.toLong() * 10 + half.toLong()
+    }
+
+    fun buildGrades(rows: List<JsonObject>): Grades {
+        val groups = LinkedHashMap<String, MutableList<JsonObject>>()
+        for (row in rows) {
+            if (LitApi.str(row, "kcmc").isBlank()) continue
+            val rawName = LitApi.str(row, "xnxqmc").ifBlank { LitApi.str(row, "xnxqdm") }.ifBlank { "未知学期" }
+            val key = TermCode.key(rawName)
+            groups.getOrPut(key) { mutableListOf() }.add(row)
+        }
+
+        val sortedGroups = groups.entries.sortedWith(
+            compareByDescending<Map.Entry<String, MutableList<JsonObject>>> { termOrder(it.key) }
+                .thenByDescending { it.key },
+        )
+
+        val termList = sortedGroups.map { (key, list) ->
+            val name = list.firstNotNullOfOrNull { LitApi.str(it, "xnxqmc").takeIf(String::isNotBlank) }
+                ?: list.firstNotNullOfOrNull { LitApi.str(it, "xnxqdm").takeIf(String::isNotBlank) }
+                ?: key
             val items = list.sortedBy { LitApi.str(it, "kcmc") }.map { r ->
                 val score = LitApi.num(r, "zcjfs")?.takeIf { it in 0.0..100.0 }
+                    ?: LitApi.num(r, "zcj")?.takeIf { it in 0.0..100.0 }
+                val scoreText = if (score == null) {
+                    LitApi.str(r, "zcj").ifBlank { LitApi.str(r, "cjfsmc") }
+                } else {
+                    ""
+                }
                 GradeItem(
                     course = LitApi.str(r, "kcmc").ifBlank { "-" },
                     credit = round2(LitApi.num(r, "xf")?.takeIf { it in 0.0..100.0 } ?: 0.0),
                     score = score,
-                    scoreText = if (score == null) LitApi.str(r, "cjfsmc") else "",
+                    scoreText = scoreText,
                     gp = LitApi.num(r, "cjjd")?.takeIf { it in 0.0..10.0 },
                 )
             }
