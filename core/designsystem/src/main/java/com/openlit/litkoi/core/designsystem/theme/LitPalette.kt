@@ -1,5 +1,7 @@
 package com.openlit.litkoi.core.designsystem.theme
 
+import android.content.res.Resources
+import android.os.Build
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import ui.feice.mochi.ios.iosColorScheme
@@ -28,12 +30,20 @@ fun LitPalette.toColorSchemeMode(): ColorSchemeMode = when {
     else -> ColorSchemeMode.Light
 }
 
-fun LitPalette.toMochiColorScheme(): MochiColorScheme = when (look) {
+fun readLitWallpaperSeed(resources: Resources): Long? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+    return try {
+        resources.getColor(android.R.color.system_accent1_500, null).toLong() and 0xFFFFFFFFL
+    } catch (_: Resources.NotFoundException) {
+        null
+    }
+}
+
+fun LitPalette.toMochiColorScheme(wallpaperSeed: Long? = null): MochiColorScheme = when (look) {
     LitLook.Ios -> iosColorScheme(isDark = dark)
-    LitLook.Material -> if (dark) {
-        darkColorScheme(seedColor, paletteStyle.mochi)
-    } else {
-        lightColorScheme(seedColor, paletteStyle.mochi)
+    LitLook.Material -> {
+        val color = if (dynamicColor && wallpaperSeed != null) Color(wallpaperSeed) else seedColor
+        if (dark) darkColorScheme(color, paletteStyle.mochi) else lightColorScheme(color, paletteStyle.mochi)
     }
 }
 

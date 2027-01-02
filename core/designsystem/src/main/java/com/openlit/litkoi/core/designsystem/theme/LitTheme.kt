@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.Dp
 import ui.feice.mochi.ios.Ios
 import ui.feice.mochi.m3.M3ControlStyle
@@ -35,23 +37,23 @@ fun LitTheme(
     content: @Composable () -> Unit,
 ) {
     val textStyles = remember { defaultTextStyles().withSerifDisplay() }
-    val resolvedLook = remember(look, dynamicColor, seedColor, paletteStyle, listStyle, controlStyle, glass, textStyles) {
+    val wallpaperSeed = if (look == LitLook.Material && dynamicColor) readLitWallpaperSeed(LocalResources.current) else null
+    val resolvedLook = remember(look, dynamicColor, seedColor, wallpaperSeed, paletteStyle, listStyle, controlStyle, glass, textStyles) {
         val baseLook = when (look) {
             LitLook.Material -> MochiLooks.Material
             LitLook.Ios -> MochiLooks.Ios
         }
         val resolvedColors = when (look) {
-            LitLook.Material -> if (dynamicColor) {
-                MochiLookColors.wallpaper(
-                    fallback = seedColor,
-                    paletteStyle = paletteStyle.mochi,
-                    tonalSurfaces = true,
+            LitLook.Material -> {
+                val palette = LitPalette(
+                    dark = false,
+                    dynamicColor = dynamicColor,
+                    seed = seedColor.toArgb().toLong() and 0xFFFFFFFFL,
+                    paletteStyle = paletteStyle,
                 )
-            } else {
-                MochiLookColors.seed(
-                    color = seedColor,
-                    paletteStyle = paletteStyle.mochi,
-                    tonalSurfaces = true,
+                MochiLookColors.custom(
+                    light = palette.toMochiColorScheme(wallpaperSeed),
+                    dark = palette.copy(dark = true).toMochiColorScheme(wallpaperSeed),
                 )
             }
             LitLook.Ios -> MochiLookColors.Ios

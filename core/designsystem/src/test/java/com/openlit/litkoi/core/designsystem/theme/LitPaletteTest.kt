@@ -51,4 +51,19 @@ class LitPaletteTest {
         ).toMochiColorScheme()
         assertNotEquals(vibrant.primary, neutral.primary)
     }
+
+    @Test
+    fun `壁纸种子只在启用取色时覆盖主题种子`() {
+        val wallpaperSeed = 0xFF73884CL
+        for (dark in listOf(false, true)) {
+            val fixed = LitPalette(dark = dark, dynamicColor = false, seed = 0xFF123456L)
+            val dynamic = fixed.copy(dynamicColor = true)
+            assertEquals(fixed.toMochiColorScheme(), fixed.toMochiColorScheme(wallpaperSeed))
+            assertEquals(fixed.toMochiColorScheme(), dynamic.toMochiColorScheme())
+            assertEquals(
+                fixed.copy(seed = wallpaperSeed).toMochiColorScheme(),
+                dynamic.toMochiColorScheme(wallpaperSeed),
+            )
+        }
+    }
 }
