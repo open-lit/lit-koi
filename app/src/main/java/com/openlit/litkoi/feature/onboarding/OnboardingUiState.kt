@@ -1,5 +1,6 @@
 package com.openlit.litkoi.feature.onboarding
 
+import com.openlit.litkoi.core.designsystem.theme.LitLook
 import com.openlit.litkoi.model.AppearanceUiState
 import com.openlit.litkoi.model.DavPreset
 import com.openlit.litkoi.model.DavUiState
@@ -62,6 +63,7 @@ interface OnboardingActions {
     fun refreshNotifyHealth()
 
     fun setThemeMode(mode: ThemeMode)
+    fun setThemeLook(look: LitLook)
     fun setDynamicColor(on: Boolean)
     fun setThemeSeed(argb: Long)
     fun setGlass(on: Boolean)

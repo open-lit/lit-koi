@@ -4,6 +4,10 @@ import android.content.pm.PackageManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.openlit.litkoi.core.designsystem.theme.LitControlStyle
+import com.openlit.litkoi.core.designsystem.theme.LitListStyle
+import com.openlit.litkoi.core.designsystem.theme.LitLook
+import com.openlit.litkoi.core.designsystem.theme.LitPaletteStyle
 import com.openlit.litkoi.data.AppContainer
 import com.openlit.litkoi.feature.overview.OverviewLayout
 import com.openlit.litkoi.feature.overview.OverviewSection
@@ -124,6 +128,10 @@ class SettingsViewModel(
 
         override fun setThemeSeed(argb: Long) = container.appearance.setThemeSeed(argb)
         override fun setGlass(on: Boolean) = container.appearance.setGlass(on)
+        override fun setThemeLook(look: LitLook) = container.appearance.setThemeLook(look)
+        override fun setPaletteStyle(style: LitPaletteStyle) = container.appearance.setPaletteStyle(style)
+        override fun setListStyle(style: LitListStyle) = container.appearance.setListStyle(style)
+        override fun setControlStyle(style: LitControlStyle) = container.appearance.setControlStyle(style)
         override fun setNameMode(mode: NameMode) = container.appearance.setNameMode(mode)
         override fun setLauncherIcon(icon: LauncherIcon) = container.appearance.setLauncherIcon(icon)
         override fun editNickname(current: String) = Unit

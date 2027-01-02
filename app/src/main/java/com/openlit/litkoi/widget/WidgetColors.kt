@@ -9,7 +9,10 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.unit.ColorProvider
 import com.openlit.litkoi.core.data.pref.PreferenceStore
 import com.openlit.litkoi.core.designsystem.theme.CoursePalette
+import com.openlit.litkoi.core.designsystem.theme.LitLook
 import com.openlit.litkoi.core.designsystem.theme.LitPalette
+import com.openlit.litkoi.core.designsystem.theme.LitPaletteStyle
+import com.openlit.litkoi.core.designsystem.theme.readLitWallpaperSeed
 import com.openlit.litkoi.core.designsystem.theme.toMochiColorScheme
 import ui.feice.mochi.theme.MochiColorScheme
 
@@ -44,8 +47,15 @@ internal class WidgetColors private constructor(
                 dark = store.resolvedDarkOrNull ?: fallbackDark(store, context),
                 dynamicColor = store.dynamicColor,
                 seed = store.themeSeed,
+                look = LitLook.of(store.themeLook),
+                paletteStyle = LitPaletteStyle.of(store.paletteStyle),
             )
-            return WidgetColors(palette.dark, palette.toMochiColorScheme())
+            val wallpaperSeed = if (palette.look == LitLook.Material && palette.dynamicColor) {
+                readLitWallpaperSeed(context.resources)
+            } else {
+                null
+            }
+            return WidgetColors(palette.dark, palette.toMochiColorScheme(wallpaperSeed))
         }
 
         //无界面进程也可能渲染小组件，WidgetColors 必须能自己给颜色，否则卡片停在加载占位。

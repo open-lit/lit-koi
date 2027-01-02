@@ -5,6 +5,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.openlit.litkoi.core.designsystem.theme.LitControlStyle
+import com.openlit.litkoi.core.designsystem.theme.LitListStyle
+import com.openlit.litkoi.core.designsystem.theme.LitLook
+import com.openlit.litkoi.core.designsystem.theme.LitPaletteStyle
 import com.openlit.litkoi.core.designsystem.theme.LitTheme
 import com.openlit.litkoi.model.DavPreset
 import com.openlit.litkoi.model.LauncherIcon
@@ -159,6 +163,10 @@ private object PreviewActions : SettingsActions {
 
     override fun setThemeSeed(argb: Long) = Unit
     override fun setGlass(on: Boolean) = Unit
+    override fun setThemeLook(look: LitLook) = Unit
+    override fun setPaletteStyle(style: LitPaletteStyle) = Unit
+    override fun setListStyle(style: LitListStyle) = Unit
+    override fun setControlStyle(style: LitControlStyle) = Unit
     override fun setNameMode(mode: NameMode) = Unit
     override fun setLauncherIcon(icon: LauncherIcon) = Unit
     override fun editNickname(current: String) = Unit

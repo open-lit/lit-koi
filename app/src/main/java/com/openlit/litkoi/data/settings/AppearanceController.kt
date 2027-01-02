@@ -1,5 +1,9 @@
 package com.openlit.litkoi.data.settings
 
+import com.openlit.litkoi.core.designsystem.theme.LitControlStyle
+import com.openlit.litkoi.core.designsystem.theme.LitListStyle
+import com.openlit.litkoi.core.designsystem.theme.LitLook
+import com.openlit.litkoi.core.designsystem.theme.LitPaletteStyle
 import com.openlit.litkoi.data.Store
 import com.openlit.litkoi.model.AppearanceUiState
 import com.openlit.litkoi.model.LauncherIcon
@@ -68,10 +72,11 @@ class AppearanceController(
 
     //选色本身就是「不用壁纸」的表态，所以顺带把动态取色关掉，否则用户点了色块、界面却仍是壁纸配色，会读成「点了没反应」。
     fun setThemeSeed(argb: Long) {
-        store.preference.themeSeed = argb
+        val opaque = (argb and 0x00FFFFFFL) or 0xFF000000L
+        store.preference.themeSeed = opaque
         store.preference.dynamicColor = false
         touchPrefs()
-        _ui.update { it.copy(themeSeed = argb, dynamicColor = false) }
+        _ui.update { it.copy(themeSeed = opaque, dynamicColor = false) }
         refreshWidget()
     }
 
@@ -79,6 +84,32 @@ class AppearanceController(
         store.preference.glassEffect = on
         touchPrefs()
         _ui.update { it.copy(glass = on) }
+    }
+
+    fun setThemeLook(look: LitLook) {
+        store.preference.themeLook = look.name
+        touchPrefs()
+        _ui.update { it.copy(themeLook = look) }
+        refreshWidget()
+    }
+
+    fun setPaletteStyle(style: LitPaletteStyle) {
+        store.preference.paletteStyle = style.name
+        touchPrefs()
+        _ui.update { it.copy(paletteStyle = style) }
+        refreshWidget()
+    }
+
+    fun setListStyle(style: LitListStyle) {
+        store.preference.listStyle = style.name
+        touchPrefs()
+        _ui.update { it.copy(listStyle = style) }
+    }
+
+    fun setControlStyle(style: LitControlStyle) {
+        store.preference.controlStyle = style.name
+        touchPrefs()
+        _ui.update { it.copy(controlStyle = style) }
     }
 
     fun setLauncherIcon(icon: LauncherIcon) {
@@ -130,6 +161,10 @@ class AppearanceController(
                 dynamicColor = store.preference.dynamicColor,
                 themeSeed = store.preference.themeSeed.takeIf { it != 0L } ?: ThemeSeed.LitBlue.argb,
                 glass = store.preference.glassEffect,
+                themeLook = LitLook.of(store.preference.themeLook),
+                paletteStyle = LitPaletteStyle.of(store.preference.paletteStyle),
+                listStyle = LitListStyle.of(store.preference.listStyle),
+                controlStyle = LitControlStyle.of(store.preference.controlStyle),
                 nameMode = NameMode.of(store.preference.nameMode),
                 nickname = store.preference.nickname,
                 launcherIcon = LauncherIcon.of(store.preference.launcherIcon),

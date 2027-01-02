@@ -1,5 +1,9 @@
 package com.openlit.litkoi.feature.settings
 
+import com.openlit.litkoi.core.designsystem.theme.LitControlStyle
+import com.openlit.litkoi.core.designsystem.theme.LitListStyle
+import com.openlit.litkoi.core.designsystem.theme.LitLook
+import com.openlit.litkoi.core.designsystem.theme.LitPaletteStyle
 import com.openlit.litkoi.feature.overview.OverviewLayout
 import com.openlit.litkoi.feature.overview.OverviewSection
 import com.openlit.litkoi.model.AppearanceUiState
@@ -118,6 +122,16 @@ sealed interface SettingsRowUi {
         override val subtitle: String? = null,
         val value: String? = null,
     ) : SettingsRowUi
+
+    data class SeedPalette(
+        override val key: String,
+        override val title: String,
+        override val subtitle: String? = null,
+        val value: String? = null,
+        val selectedArgb: Long?,
+        val paletteStyle: LitPaletteStyle,
+        val onSelect: (Long) -> Unit,
+    ) : SettingsRowUi
 }
 
 data class SettingsSectionUi(
@@ -132,6 +146,10 @@ interface SettingsActions {
     fun setDynamicColor(on: Boolean)
     fun setThemeSeed(argb: Long)
     fun setGlass(on: Boolean)
+    fun setThemeLook(look: LitLook)
+    fun setPaletteStyle(style: LitPaletteStyle)
+    fun setListStyle(style: LitListStyle)
+    fun setControlStyle(style: LitControlStyle)
     fun setNameMode(mode: NameMode)
     fun setLauncherIcon(icon: LauncherIcon)
 

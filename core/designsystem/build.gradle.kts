@@ -39,6 +39,8 @@ dependencies {
 
     api(libs.mochi.compose)
     api(libs.mochi.icons)
+    api(libs.mochi.m3)
+    api(libs.mochi.ios)
     api(libs.kotlinx.collections.immutable)
 
     testImplementation(libs.junit)

@@ -61,7 +61,16 @@ class NativeUiActivity : ComponentActivity() {
                 }
             }
 
-            LitTheme(darkTheme = appearance.dark, dynamicColor = appearance.dynamicColor) {
+            LitTheme(
+                darkTheme = appearance.dark,
+                dynamicColor = appearance.dynamicColor,
+                glass = appearance.glass,
+                seedColor = androidx.compose.ui.graphics.Color(appearance.themeSeed),
+                look = appearance.themeLook,
+                paletteStyle = appearance.paletteStyle,
+                listStyle = appearance.listStyle,
+                controlStyle = appearance.controlStyle,
+            ) {
                 GradesScreen(
                     state = gradesState,
                     onQueryChange = gradesVm::onQueryChange,
